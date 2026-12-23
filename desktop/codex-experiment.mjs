@@ -74,7 +74,7 @@ env = { HOME = ${JSON.stringify(home)} }
     });
     assert.equal(data.length, 1);
     const tools = Object.keys(data[0].tools);
-    assert.equal(tools.length, 13, JSON.stringify(data[0].toolsError));
+    assert.equal(tools.length, 14, JSON.stringify(data[0].toolsError));
     console.log("Codex discovered", tools.join(", "));
     async function call(tool, args = {}) {
       const result = await request("mcpServer/tool/call", {

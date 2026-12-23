@@ -2,7 +2,12 @@ import { reviewProposal } from './proposal-dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { inject, Injectable } from '@angular/core';
 import { ModelerService } from 'src/app/tools/modeler/services/modeler.service';
-import { exportEsdm, proposeChanges } from './layout/editor-layout.js';
+import {
+  draftStory,
+  importEsdm,
+  exportEsdm,
+  proposeChanges,
+} from './layout/editor-layout.js';
 import { EditorAdapter } from './editor';
 import { DesktopChanges, Documents } from './documents';
 
@@ -41,6 +46,7 @@ export class EditorRpc {
       };
     };
   }
+  private draftId?: string;
   private preview?: {
     desktop?: boolean;
     id: string;
@@ -95,7 +101,7 @@ export class EditorRpc {
     const status = () => ({
       title: this.editor.title(),
       dirty: this.editor.dirty(),
-      proposal: active?.proposal?.id ?? null,
+      proposal: this.draftId ?? active?.proposal?.id ?? null,
       reviewIn: active?.desktop ? 'Egon' : active?.reviewable ? 'Neovim' : null,
       reviewable: active?.reviewable ?? false,
       document: active?.id ?? null,
@@ -118,6 +124,8 @@ export class EditorRpc {
         'story.inspect',
         'story.review',
         'story.propose',
+        'story.proposeNew',
+        'story.receive',
         'story.checkReview',
         'story.layout',
         'story.select',
@@ -130,6 +138,69 @@ export class EditorRpc {
       throw new RpcError(-32003, 'Editor busy');
     if (active?.desktop && active.proposal && method !== 'story.inspect')
       throw new RpcError(-32005, 'Review the pending proposal in Egon first.');
+    if (this.draftId)
+      throw new RpcError(-32005, 'Review the new story in Egon first.');
+    if (method === 'story.proposeNew') {
+      const generation = this.changes.generation;
+      const snapshot = JSON.stringify(this.editor.snapshot());
+      const empty = () =>
+        !active &&
+        generation === this.changes.generation &&
+        !this.documents.isBusy &&
+        !this.editor.dirty() &&
+        !this.changes.file() &&
+        !this.changes.origin &&
+        !model.get('directEditing').isActive() &&
+        !this.editor.snapshot().domainStory.businessObjects.length &&
+        snapshot === JSON.stringify(this.editor.snapshot());
+      if (!empty())
+        throw new RpcError(
+          -32005,
+          'Start in an empty Egon window. Existing drawings cannot be replaced.',
+        );
+      const text = await draftStory(params);
+      const candidate = await importEsdm(text, 'occurrences');
+      if (!empty() || this.draftId)
+        throw new RpcError(-32005, 'Editor changed while preparing the story.');
+      const id = crypto.randomUUID();
+      reviewProposal(
+        {},
+        candidate.source,
+        text,
+        async (apply) => {
+          if (this.draftId !== id) return;
+          this.draftId = undefined;
+          if (!apply) return;
+          try {
+            if (!empty()) throw Error('Editor changed. Request a fresh story.');
+            await this.documents.startStory(text);
+            this.messages.open(
+              'Story created. Use :DstReceive in an empty Neovim buffer to get the YAML.',
+              'Dismiss',
+              { duration: 6000 },
+            );
+          } catch (error) {
+            this.messages.open(String(error), 'Dismiss');
+          }
+        },
+        true,
+      );
+      this.draftId = id;
+      return {
+        queued: true,
+        proposal: id,
+        reviewIn: 'Egon',
+        sentences: candidate.sentences.length,
+      };
+    }
+    if (method === 'story.receive') {
+      const origin = this.changes.origin;
+      if (!active?.desktop || !origin || params.document !== active.id)
+        throw new RpcError(-32004, 'Select a current Egon ESDM story.');
+      if (active.semantic !== this.withoutGeometry())
+        throw new RpcError(-32005, 'Export your manual changes first.');
+      return { document: active.id, text: origin.text, view: origin.view };
+    }
     if (method === 'story.open') {
       const { text, version, view = 'occurrences' } = params;
       if (
@@ -145,11 +216,37 @@ export class EditorRpc {
         );
       if (params.document != null && params.document !== active?.id)
         throw new RpcError(-32004, 'Stale document');
-      if (active?.desktop && params.document != null)
-        throw new RpcError(
-          -32004,
-          'Desktop imports cannot be refreshed remotely.',
-        );
+      if (active?.desktop && params.document != null) {
+        const origin = this.changes.origin;
+        if (
+          !origin ||
+          params.reviewable !== true ||
+          params.receive !== true ||
+          view !== origin.view ||
+          text.replace(/\r\n/g, '\n').replace(/\n$/, '') !==
+            origin.text.replace(/\r\n/g, '\n').replace(/\n$/, '') ||
+          active.semantic !== this.withoutGeometry()
+        )
+          throw new RpcError(
+            -32004,
+            'Receive the current Egon source before starting live preview.',
+          );
+        const id = crypto.randomUUID();
+        this.preview = {
+          ...active,
+          desktop: false,
+          id,
+          version,
+          snapshot: JSON.stringify(this.editor.snapshot()),
+        };
+        return {
+          document: id,
+          version,
+          title: this.editor.title(),
+          sentences: origin.sentences.length,
+          lines: origin.sentences.map((s) => s.line),
+        };
+      }
       const refresh = active && params.document === active.id;
       if (refresh && version < active.version)
         throw new RpcError(-32004, 'Stale buffer version');

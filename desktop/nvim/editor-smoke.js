@@ -2,9 +2,14 @@
 window.runEditorSmokeTest = (editor, documents) => {
   // Drive real diagram commands. Selecting sentence 2 during review
   // simulates a concurrent change after Neovim has rendered its diff.
+  let draftCount = 0;
   let renamed = false;
   let colored, previousColor;
   const edits = setInterval(() => {
+    const draft = document.querySelector("#dsm-review");
+    if (draft && draft.querySelector("pre").textContent.includes("name: receive-test")) {
+      draft.querySelector(draftCount++ ? "[value=apply]" : "[value=reject]").click();
+    }
     if (editor.title() !== "review-test") return;
     const model = window.egon;
     const objects = editor.snapshot().domainStory.businessObjects;

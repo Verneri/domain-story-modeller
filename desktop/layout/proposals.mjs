@@ -1,4 +1,4 @@
-import { parseDocument } from "yaml";
+import { parseDocument, stringify } from "yaml";
 import { exportStory, importStory, project } from "./esdm.mjs";
 
 function check(ok, message) {
@@ -144,4 +144,18 @@ export async function propose(origin, identity, current, pins, changes) {
     pins,
   });
   return { text, objects, source: expected, sentences: preview.sentences.length };
+}
+
+// Build the first document from the same constrained sentence format as edits.
+export function draft({ domain, name, sentences }) {
+  check(Array.isArray(sentences) && sentences.length > 0 && sentences.length <= 50, "expected 1–50 sentences");
+  const text = stringify({
+    apiVersion: "schema.esdm.io/domain-storytelling/v1",
+    kind: "domain-story",
+    scope: { domain },
+    name,
+    sentences: sentences.map(sentence),
+  });
+  project(text, "occurrences");
+  return text;
 }

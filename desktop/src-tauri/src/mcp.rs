@@ -12,10 +12,12 @@ use std::{
 const LIMIT: u64 = 2 * 1024 * 1024;
 const VERSION: &str = "2025-11-25";
 
+const MISSING: &str = "Choose File → Start Local JSON-RPC in Domain Story Modeller.";
+
 fn session() -> Result<(u16, String), &'static str> {
     let dir = PathBuf::from(std::env::var_os("HOME").ok_or("Missing HOME")?)
         .join("Library/Application Support/io.github.verneri.domain-story-modeller");
-    let missing = "Choose File → Start Local JSON-RPC in Domain Story Modeller.";
+    let missing = MISSING;
     let mut found = None;
     for entry in fs::read_dir(dir).map_err(|_| missing)?.flatten() {
         let name = entry.file_name();
@@ -63,7 +65,37 @@ fn session() -> Result<(u16, String), &'static str> {
 }
 
 fn editor(method: &str, mut args: Value) -> Result<Value, String> {
-    let (port, token) = session()?;
+    let (port, token) = match session() {
+        // Only a new story request can launch the bundled GUI. Launch Services
+        // does not deliver startup flags to a running app with RPC turned off.
+        Err(MISSING) if method == "story.proposeNew" => {
+            let exe = std::env::current_exe().map_err(|_| MISSING)?;
+            let app = exe
+                .ancestors()
+                .nth(3)
+                .filter(|path| path.extension().is_some_and(|x| x == "app"))
+                .ok_or(MISSING)?;
+            let status = std::process::Command::new("/usr/bin/open")
+                .env_remove("CONTROL_PLANE_API_KEY")
+                .arg(app)
+                .args(["--args", "--receive-story"])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .status()
+                .map_err(|_| MISSING)?;
+            if !status.success() {
+                return Err(MISSING.into());
+            }
+            for _ in 0..60 {
+                std::thread::sleep(Duration::from_millis(150));
+                if !matches!(session(), Err(MISSING)) {
+                    break;
+                }
+            }
+            session()?
+        }
+        result => result?,
+    };
     args["token"] = json!(token);
     let request = json!({"jsonrpc":"2.0","id":1,"method":method,"params":args}).to_string();
     if request.len() as u64 > LIMIT {
@@ -116,6 +148,7 @@ fn tools() -> Vec<Tool> {
         ("dsm_select","story.select","Highlight a zero-based sentence in source order.",step,&[]),
         ("dsm_replay","story.replay","Highlight a zero-based step in sequence order.",step,&[]),
         ("dsm_layout","story.layout","Rearrange the preview respecting pinned nodes. Undoable.",doc,&[]),
+        ("dsm_propose_story","story.proposeNew","Start from scratch in an empty Egon window. Propose a new story for local approval. Can launch Egon on Mac. No file or Neovim needed. Use lowercase kebab-case identifiers. Await user approval before inspecting.", &["domain","name","sentences"],&[]),
         ("dsm_add_sentence","story.propose","Propose appending one ESDM sentence. Local review required in Egon or Neovim. Own MCP previews return a dry run.", &["document","sentence"],&[]),
         ("dsm_rename_actor","story.propose","Propose an actor rename by UUID, including its references.", &["document","actor","name"],&[]),
         ("dsm_change_label","story.propose","Propose changing an edge label by UUID. Empty removes the label.", &["document","edge","label"],&[]),
@@ -133,7 +166,10 @@ fn schema(key: &str) -> Value {
         "actor" | "edge" | "node" | "sentenceId" => json!({"type":"string","format":"uuid"}),
         "label" => json!({"type":"string"}),
         "side" => json!({"type":"string","enum":["from","to"]}),
-        "name" => json!({"type":"string","pattern":"^[a-z][a-z0-9-]*$"}),
+        "domain" | "name" => json!({"type":"string","pattern":"^[a-z][a-z0-9-]*$"}),
+        "sentences" => {
+            json!({"type":"array","minItems":1,"maxItems":50,"items":schema("sentence")})
+        }
         "sentence" => {
             let endpoint = json!({"type":"object","minProperties":1,"maxProperties":1,"additionalProperties":false,
                 "properties":{"actor":schema("name"),"workObject":schema("name")}});
@@ -179,7 +215,9 @@ impl Tool {
                         "index" | "version" => v.as_u64().is_some_and(|n| n <= 9007199254740991),
                         "view" => v == "shared" || v == "occurrences",
                         "incremental" => v.is_boolean(),
-                        "changes" => v.as_array().is_some_and(|a| (1..=50).contains(&a.len())),
+                        "sentences" | "changes" => {
+                            v.as_array().is_some_and(|a| (1..=50).contains(&a.len()))
+                        }
                         "sentence" => v.is_object(),
                         "side" => v == "from" || v == "to",
                         "label" => v.is_string(),
@@ -213,7 +251,8 @@ impl Server {
     fn available(&self) -> impl Iterator<Item = Tool> + '_ {
         tools().into_iter().filter(|tool| {
             self.access == Access::Full
-                || (self.access == Access::Propose && tool.method == "story.propose")
+                || (self.access == Access::Propose
+                    && matches!(tool.method, "story.propose" | "story.proposeNew"))
                 || matches!(tool.method, "editor.status" | "story.inspect")
         })
     }
@@ -379,7 +418,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-            13
+            14
         );
         for (name, args) in [
             ("dsm_status", json!({"token":"secret"})),

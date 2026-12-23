@@ -88,6 +88,23 @@ export class Documents {
   private busy = false;
   onDesktopImport?: () => void;
 
+  async startStory(text: string) {
+    if (this.busy) throw Error('Editor unavailable');
+    this.busy = true;
+    try {
+      await this.importText(
+        'story.esdm.yaml',
+        text,
+        'occurrences',
+        this.serialize(),
+        this.changes.generation,
+      );
+      this.onDesktopImport?.();
+    } finally {
+      this.busy = false;
+    }
+  }
+
   async applyProposal(text: string, objects: unknown[]) {
     const origin = this.changes.origin;
     if (!origin || this.busy) throw Error('Editor unavailable');

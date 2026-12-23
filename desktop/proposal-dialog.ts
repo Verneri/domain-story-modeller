@@ -4,6 +4,7 @@ export function reviewProposal(
   after: unknown,
   yaml: string,
   decide: (apply: boolean) => Promise<void>,
+  newStory = false,
 ) {
   const dialog = document.createElement('dialog');
   dialog.id = 'dsm-review';
@@ -28,6 +29,12 @@ export function reviewProposal(
     Applying replaces the diagram in memory and resets undo history. Export YAML separately to keep the changes.</header>
     <main><section></section><details><summary>Proposed ESDM YAML</summary><pre></pre></details></main>
     <footer><button autofocus value="reject">Reject</button><button value="apply">Apply changes</button></footer>`;
+  if (newStory) {
+    dialog.querySelector('header')!.textContent =
+      'Review new MCP story · Create an unsaved diagram in Egon';
+    dialog.querySelector('header')!.id = 'dsm-heading';
+    dialog.querySelector('button[value=apply]')!.textContent = 'Create story';
+  }
   const list = dialog.querySelector('section')!;
   const record = (v: unknown): v is Record<string, unknown> =>
     !!v && typeof v === 'object';

@@ -124,3 +124,8 @@ export async function proposeChanges(...args) {
   const { propose } = await import("./proposals.mjs");
   return propose(...args);
 }
+
+export async function draftStory(params) {
+  const { draft } = await import("./proposals.mjs");
+  return draft(params);
+}

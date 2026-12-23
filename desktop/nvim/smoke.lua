@@ -9,6 +9,50 @@ local function request(method, params, code)
   assert((err or {}).code == code, method .. ': ' .. vim.inspect(err))
   return result
 end
+if vim.env.DSM_RECEIVE_SMOKE then
+  local home = vim.fn.fnamemodify(arg[1], ':h:h:h')
+  local binary = vim.env.DSM_MCP_BINARY or root .. '/../src-tauri/target/debug/domain-story-modeller'
+  local args={domain='library',name='receive-test',sentences={{sequenceNumber=1,edges={{from={actor='clerk'},to={workObject='book'},label='reads'}}}}}
+  local function propose()
+    local frames = {
+      {id=1,method='initialize',params={protocolVersion='2025-11-25'}},
+      {method='notifications/initialized'},
+      {id=2,method='tools/call',params={name='dsm_propose_story',arguments=args}},
+    }
+    local input=''
+    for _,frame in ipairs(frames) do
+      frame.jsonrpc='2.0'
+      input=input .. vim.json.encode(frame) .. '\n'
+    end
+    local proc=vim.system({binary,'--mcp-proposals'},{env={HOME=home},stdin=input,text=true}):wait(15000)
+    assert(proc.code==0,proc.stderr)
+    local result=vim.json.decode(vim.split(proc.stdout,'\n')[2]).result
+    assert(not result.isError,result.content[1].text)
+    assert(vim.json.decode(result.content[1].text).queued)
+  end
+  vim.cmd('DstReceive')
+  propose()
+  vim.wait(800)
+  assert(request('editor.status',{}).document==vim.NIL and vim.fn.getline(1)=='','reject')
+  vim.api.nvim_buf_set_lines(0,0,-1,false,{'manual'})
+  propose()
+  vim.wait(1100)
+  assert(vim.fn.getline(1)=='manual','overwrote manual text')
+  local status=request('editor.status',{})
+  assert(status.reviewIn=='Egon',vim.inspect(status))
+  request('story.proposeNew',args,-32005)
+  vim.cmd('enew!')
+  vim.cmd('DstReceive')
+  assert(vim.wait(4000,function() return vim.bo.filetype=='yaml' end),'receive')
+  assert(vim.bo.modified and not vim.bo.modeline and vim.fn.getline(1):find('apiVersion'))
+  vim.cmd('enew!')
+  vim.cmd('DstPreview')
+  assert(vim.wait(5000,function() return vim.b.dst_story and vim.b.dst_story.sentences==1 end),'attach')
+  assert(request('editor.status',{}).reviewIn=='Neovim')
+  vim.cmd('DstPreviewStop')
+  print('New MCP story, reject, accept, buffer protection, receive and live handoff passed')
+  return
+end
 request('editor.status', {})
 request('other', {}, -32601)
 request('story.open', {text = 'invalid', version = 0}, -32000)

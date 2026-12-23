@@ -57,3 +57,5 @@ export function proposeChanges(
   pins: Set<string>,
   changes: unknown,
 ): Promise<{ text: string; objects: unknown[]; source: unknown; sentences: number }>;
+
+export function draftStory(params: Record<string, unknown>): Promise<string>;

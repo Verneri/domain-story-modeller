@@ -173,7 +173,7 @@ local function refresh(s, approved)
     if not current() then return end
     sending = true
     M.request('story.open', {
-      text = document, reviewable = not s.input.dst, view = s.view, version = version, document = state and state.document,
+      receive = state and state.received or nil, text = document, reviewable = not s.input.dst, view = s.view, version = version, document = state and state.document,
       incremental = approved ~= nil or (s.live and s.started) or false, review = approved,
     }, function(result, err)
       sending = false
@@ -226,7 +226,67 @@ local function refresh(s, approved)
   end))
 end
 
+-- Only write to the explicitly armed, still-empty buffer. Never listen on
+-- an external Neovim socket or turn received text into Ex commands.
+local function empty(buf)
+  return api.nvim_buf_is_loaded(buf) and api.nvim_get_current_buf() == buf
+    and vim.bo[buf].buftype == '' and vim.bo[buf].modifiable and not vim.bo[buf].readonly
+    and not vim.bo[buf].modified and api.nvim_buf_line_count(buf) == 1
+    and api.nvim_buf_get_lines(buf, 0, 1, false)[1] == ''
+    and (vim.bo[buf].filetype == '' or vim.bo[buf].filetype == 'yaml')
+end
+
+function M.receive(live)
+  local buf = api.nvim_get_current_buf()
+  if not empty(buf) then return notify({message = 'Use :enew and run :DstReceive in an empty buffer.'}) end
+  M.stop()
+  local tick = api.nvim_buf_get_changedtick(buf)
+  local s = {buf=buf, poll=uv.new_timer()}
+  active = s
+  s.group = api.nvim_create_augroup('DstPreview', {clear=true})
+  api.nvim_create_autocmd({'BufLeave','BufUnload','BufFilePre'}, {buffer=buf,group=s.group,callback=M.stop})
+  local function ready()
+    if active ~= s then return false end
+    if empty(buf) and tick == api.nvim_buf_get_changedtick(buf) then return true end
+    M.stop()
+    vim.notify('DST receive cancelled. Buffer changed.')
+    return false
+  end
+  local function poll()
+    if not ready() or s.polling then return end
+    s.polling = true
+    M.request('editor.status', {}, function(status, err)
+      if not ready() then return end
+      if err or status.reviewIn ~= 'Egon' or type(status.proposal)=='string' then
+        s.polling=false
+        if err and not err.message:find('Start Local JSON%-RPC') and err.code ~= -32003 then
+          M.stop()
+          notify(err)
+        end
+        return
+      end
+      M.request('story.receive',{document=status.document},function(result, failure)
+        if not ready() then return end
+        M.stop()
+        if failure then return notify(failure) end
+        local text=result.text:gsub('\r\n','\n'):gsub('\n$','')
+        vim.bo[buf].modeline=false
+        api.nvim_buf_set_lines(buf,0,-1,false,vim.split(text,'\n',{plain=true}))
+        vim.bo[buf].filetype='yaml'
+        vim.b[buf].dst_story={received=true,document=result.document,view=result.view}
+        if live then M.open(result.view,true)
+        else vim.notify('Received ESDM YAML. Use :write to save or :DstPreview to edit live.') end
+      end)
+    end)
+  end
+  vim.notify('Waiting for an accepted Egon story. :DstPreviewStop cancels.')
+  s.poll:start(0,600,vim.schedule_wrap(poll))
+end
+
 function M.open(view, live)
+  if live and empty(api.nvim_get_current_buf()) then return M.receive(true) end
+  local received=vim.b.dst_story
+  if received and received.received then view=received.view end
   M.stop()
   local buf = api.nvim_get_current_buf()
   local source, err = input.capture(buf)

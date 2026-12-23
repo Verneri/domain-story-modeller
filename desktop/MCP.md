@@ -45,6 +45,24 @@ With a Neovim preview open, ask the client to “Use dsm_status, inspect the cur
 
 The server accepts [MCP tool calls](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) and returns JSON as text. It has no path, save, arbitrary RPC or shell tool. Requests are serialized, with a 2 MiB input limit on both protocols. A timeout does not imply cancellation.
 
+## Start without a file
+
+Ask ChatGPT to call `dsm_propose_story` directly. This tool is available in proposal and full modes. It needs no document handle, Neovim process or existing YAML. On macOS the bundled server can launch its own app with Local JSON-RPC for this session. A running editor with RPC stopped must be enabled manually. Other tools never launch the GUI.
+
+```json
+{
+  "domain": "library",
+  "name": "checkout",
+  "sentences": [
+    {"sequenceNumber": 1, "edges": [
+      {"from": {"actor": "reader"}, "to": {"workObject": "book"}, "label": "borrows"}
+    ]}
+  ]
+}
+```
+
+Use one to fifty sentences. The editor must be empty and clean. Review the YAML and select **Create story** or **Reject** in Egon. A queued result means the proposal is waiting for local approval. After approval, call `dsm_status` for the new document handle. The diagram is unsaved. Export an ESDM copy or use [`:DstReceive`](RPC.md#receive-a-story) to bring the accepted source to Neovim.
+
 ## Propose semantic changes
 
 Use **File → Import ESDM YAML** in Egon or run `:DstPreview` on a standalone ESDM YAML buffer. Call `dsm_status` and `dsm_inspect`. The `reviewIn` field identifies the review surface. Use the current document handle and the returned UUIDs. The five individual tools each submit one proposal. Use `dsm_propose_changes` for several operations in one review.
@@ -81,7 +99,7 @@ For desktop imports a dialog shows changed fields with one-based list positions 
 
 ## Access from ChatGPT
 
-Use `--mcp-proposals` for two read tools and six proposal tools. This mode cannot open a document, control layout, approve proposals or write files. After changing modes restart the tunnel client and refresh the custom MCP server in ChatGPT. Restart the GUI after installing a new version, then start Local JSON-RPC. Authorized callers can inspect ESDM imports while this is enabled.
+Use `--mcp-proposals` for two read tools and seven proposal tools. This mode cannot open a document, control layout, approve proposals or write files. After changing modes restart the tunnel client and refresh the custom MCP server in ChatGPT. Restart the GUI after installing a new version, then start Local JSON-RPC. Authorized callers can inspect ESDM imports while this is enabled.
 
 
 Use `--mcp-read-only` in place of `--mcp` to expose only `dsm_status` and `dsm_inspect`. This still shares the current preview's content with authorized callers. Use a private workspace and stop Local JSON-RPC when done.
@@ -98,7 +116,7 @@ Run `TUNNEL_CLIENT=/path/to/tunnel-client node desktop/tunnel-smoke.mjs` from th
 
 ## Local checks
 
-After a debug build run `npm --prefix desktop run smoke:mcp`. The [test](mcp-smoke.mjs) starts a separate stdio process, drives a hidden editor with a temporary session directory and exercises all thirteen tools. To check the packaged server against the same hidden editor, set `DSM_MCP_BINARY` to the installed executable path above.
+After a debug build run `npm --prefix desktop run smoke:mcp`. The [test](mcp-smoke.mjs) starts a separate stdio process, drives a hidden editor with a temporary session directory and checks the fourteen-tool catalog and exercises the existing preview tools. Run `DSM_RECEIVE_SMOKE=1 npm --prefix desktop run smoke:rpc` to exercise new story proposals with Neovim. To check the packaged server against the same hidden editor, set `DSM_MCP_BINARY` to the installed executable path above.
 
 ## Codex modelling experiment
 

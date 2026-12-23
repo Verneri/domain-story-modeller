@@ -18,7 +18,10 @@ use tauri::{
 
 #[tauri::command]
 fn documents_ready(app: AppHandle) {
-    app.state::<AtomicBool>().store(true, Ordering::Release);
+    let ready = app.state::<AtomicBool>().swap(true, Ordering::AcqRel);
+    if !ready && std::env::args().nth(1).as_deref() == Some("--receive-story") {
+        rpc::toggle(&app);
+    }
     #[cfg(debug_assertions)]
     if std::env::var_os("DSM_RPC_SMOKE").is_some() && std::env::args().any(|a| a == "--smoke-test")
     {

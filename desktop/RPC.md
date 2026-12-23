@@ -1,6 +1,6 @@
 # Local editor control
 
-Start **File → Start Local JSON-RPC** in the running macOS app. The menu changes to **Stop Local JSON-RPC**. The server is off at launch. Stopping it removes the session file. A command already dispatched to the editor can still complete.
+Start **File → Start Local JSON-RPC** in the running macOS app. The menu changes to **Stop Local JSON-RPC**. Normal launches leave the server off. A new [MCP story proposal](MCP.md#start-without-a-file) can launch a closed app with the server on. Stopping it removes the session file. A command already dispatched to the editor can still complete.
 
 ## Neovim
 
@@ -10,6 +10,7 @@ Open a single Domain Storytelling v1 YAML document, a DST buffer or a supported 
 
 | Command | Result |
 | --- | --- |
+| `:DstReceive` | Wait for the accepted Egon story and fill the empty buffer once |
 | `:DstOpenEgon` | Open or refresh a diagram with sentence-local work objects |
 | `:DstOpenEgon shared` | Merge work objects by name for display |
 | `:DstPreview [shared\|occurrences]` | Start live updates for this buffer or the DST block at the cursor |
@@ -24,6 +25,14 @@ Open a single Domain Storytelling v1 YAML document, a DST buffer or a supported 
 | `:DstFit` | Fit the diagram in the viewport |
 
 With `:DstOpenEgon`, refresh manually after changing the buffer. Selection and replay use the original source snapshot. Source positions refer to the first line of the sentence mapping. A changed editor drawing must be saved before replacing it. Manual opens calculate a new layout. Save any layout you want to keep and release pins before reopening. For a separate YAML file, choose **File → Export ESDM YAML Copy…**.
+
+## Receive a story
+
+Use `:enew` followed by `:DstReceive` in Neovim before or after accepting a new story in Egon. A current desktop YAML import also works. The plugin pulls the accepted YAML over authenticated local RPC. It never writes a file or exposes Neovim to external commands. Switching buffers, editing, renaming or running `:DstPreviewStop` cancels the wait. Pending proposals stay in Egon.
+
+Use `:write story.esdm.yaml` to save. Start `:DstPreview` before editing to take over live review in Neovim. On a clean empty buffer `:DstPreview` combines waiting and live handoff. The handoff checks the source, view and document handle, then keeps the existing diagram and positions. Local semantic edits in Egon must be exported and reimported before receiving.
+
+Run `DSM_RECEIVE_SMOKE=1 npm --prefix desktop run smoke:rpc` after a debug build to test the first proposal, local review, protected buffers and live handoff.
 
 ## Review diagram edits in Neovim
 
@@ -77,6 +86,8 @@ Send one UTF-8 JSON-RPC 2.0 request terminated by a newline per connection. Read
 | --- | --- | --- |
 | editor.status | none | title, dirty flag, remote document and version, selectedIndex for a single source arrow or null |
 | story.open | text, nonnegative integer version, optional view (occurrences or shared), previous document for refresh, optional incremental and reviewable booleans and review ID | new opaque document handle, version, title, sentence count and source lines |
+| story.proposeNew | domain, name, sentences | new proposal for a blank desktop drawing |
+| story.receive | document | locally accepted desktop YAML and view |
 | story.propose | document, changes, optional dryRun | validated candidate or pending proposal for standalone YAML review |
 | story.review | document, original text | proposed YAML text, review ID and refresh flag |
 | story.checkReview | document, review | verify the diagram still matches the proposal |

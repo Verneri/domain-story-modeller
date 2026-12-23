@@ -651,7 +651,7 @@ if (process.env.DSM_ESDM_EXPERIMENT_013) {
   });
 }
 
-import { propose } from "./proposals.mjs";
+import { draft, propose } from "./proposals.mjs";
 
 test("proposals target parallel sentences by UUID and never mutate the original", async () => {
   const view = "occurrences";
@@ -711,4 +711,25 @@ test("proposals target parallel sentences by UUID and never mutate the original"
     /unexpected property/,
   );
   assert.deepEqual(baseline, untouched);
+});
+
+test("first proposal creates standalone YAML and validates the sentence structure", () => {
+  const edge = {
+    from: { actor: "reader" },
+    to: { workObject: "book" },
+    label: "requests: one",
+  };
+  const proposal = {
+    domain: "library",
+    name: "checkout",
+    sentences: [{ sequenceNumber: 1, edges: [edge] }],
+  };
+  const { source } = project(draft(proposal), "occurrences");
+  assert.deepEqual(source.sentences, proposal.sentences);
+  assert.equal(source.scope.domain, proposal.domain);
+  assert.throws(() => draft({ ...proposal, name: "invalid title" }));
+  assert.throws(() => draft({ ...proposal, sentences: [] }));
+  assert.throws(() => draft({ ...proposal, sentences: Array(51).fill(proposal.sentences[0]) }));
+  edge.from.workObject = "ambiguous";
+  assert.throws(() => draft(proposal));
 });
