@@ -1,13 +1,23 @@
 use tauri::{App, Manager, WebviewWindowBuilder, Wry};
 
 pub fn run(builder: WebviewWindowBuilder<'_, Wry, App>) -> tauri::Result<()> {
-    let script = format!(
-        "({})({})",
-        include_str!("../../smoke.js"),
-        include_str!(
-            "../../../src/app/tools/import/services/test-files/egn_export_version_4_0_0.json"
+    let script = if let Some(dir) = std::env::var_os("DSM_PROJECTION_TEST_DIR") {
+        let dir = std::path::PathBuf::from(dir);
+        let cases = ["shared.egn", "occurrences.egn"]
+            .map(|name| std::fs::read(dir.join(name)).expect("read projection fixture"));
+        format!(
+            "({})({cases:?})",
+            include_str!("../../layout/editor-smoke.js")
         )
-    );
+    } else {
+        format!(
+            "({})({})",
+            include_str!("../../smoke.js"),
+            include_str!(
+                "../../../src/app/tools/import/services/test-files/egn_export_version_4_0_0.json"
+            )
+        )
+    };
     let window = builder
         .incognito(true)
         .visible(false)

@@ -1,4 +1,4 @@
-"""Build an offline, read-only comparison for the pinned experiment 013 only."""
+"""Build an offline comparison and optional editable EGN copies for experiment 013."""
 import argparse
 import hashlib
 import json
@@ -43,7 +43,10 @@ def measure(geometry):
     return [crossings, bends, area]
 
 
-def prepare(checkout):
+YAML_BLOB = "0eab3bb02e3cd122ffb9e936f405cbb4bd1a46e0"
+
+
+def prepare(checkout, editor_dir=None):
     source = checkout / 'experiments/013-it-project-discovery'
 
     def read(ext, blob):
@@ -53,9 +56,8 @@ def prepare(checkout):
         return data
 
     egn = json.loads(read('.egn', '18f879db67f9f5c8f272e49ec7dda04d3dc59ed8'))
-    doc = yaml.safe_load(read('.esdm.yaml', '0eab3bb02e3cd122ffb9e936f405cbb4bd1a46e0'))
+    doc = yaml.safe_load(read('.esdm.yaml', YAML_BLOB))
     shapes = {o['id']: o for o in egn['dst'] if 'id' in o and 'source' not in o}
-    shared = {}
 
     def shape(name):
         key = 'shape_' + ALIASES.get(name, name)
@@ -63,16 +65,10 @@ def prepare(checkout):
             key = key.replace('-', '_')
         return shapes[key]
 
-    for obj in egn['dst']:
-        if 'source' not in obj:
-            continue
-        # The 21 unnumbered continuations in this EGN use the sentence prefix.
-        # Explicit numbers take precedence, notably for connection_22a and 22b.
-        seq = obj.get('number') or int(re.match(r'connection_(\d+)', obj['id'])[1])
-        key = (seq, obj['source'], obj['target'])
-        if key in shared:
-            raise ValueError(f'Ambiguous fixture edge {key}')
-        shared[key] = obj
+    shared = {o['id']: o for o in egn['dst'] if 'source' in o}
+    rows = json.loads((ROOT / 'evidence/edge-map.json').read_text())
+    if list(map(len, rows)) != [len(s['edges']) for s in doc['sentences']]:
+        raise ValueError('Edge map does not match sentence structure')
 
     mapping, sentences = {}, []
     for i, sentence in enumerate(doc['sentences']):
@@ -89,7 +85,10 @@ def prepare(checkout):
                 view_id = ('a-' if actor else f'w-{i}-') + name
                 mapping[view_id] = node['id']
                 ids.append(view_id)
-            original = shared.pop((seq, mapping[ids[0]], mapping[ids[1]]))
+            original = shared.pop(rows[i][j])
+            if (original.get('number') not in (None, seq) or
+                    [original['source'], original['target']] != [mapping[x] for x in ids]):
+                raise ValueError(f'Wrong edge mapping at sentence {i}, edge {j}')
             links.append(dict(ids=[original['id'], f'e-{i}-{j}'], ends=ids,
                               label=edge.get('label'), egnLabel=original['name']))
         sentences.append(dict(number=seq, links=links,
@@ -111,21 +110,70 @@ def prepare(checkout):
                 if ends != [x if k else mapping[x] for x in link['ends']]:
                     raise ValueError(f'Wrong endpoints for {key}')
                 expected.add(key)
-        if set(indexed) != expected:
+        if len(indexed) != len(geometry) or set(indexed) != expected:
             raise ValueError(f'Unmapped geometry in {kind}')
         views.append(geometry)
         stats.append(measure(geometry))
+    if editor_dir is not None:
+        export_editor(editor_dir, egn, views, shapes, mapping, sentences)
     names = {key: obj['name'] for key, obj in shapes.items()}
     actors = [key for key, obj in shapes.items() if obj['type'].startswith('domainStory:actor')]
     return dict(views=views, stats=stats, names=names, actors=actors, mapping=mapping, sentences=sentences)
+
+
+def export_editor(directory, egn, views, shapes, mapping, sentences):
+    """Write independent EGN copies with a trace scoped to the pinned YAML."""
+    directory.mkdir()
+    trace = []
+    for i, sentence in enumerate(sentences):
+        for j, link in enumerate(sentence['links']):
+            trace.append(dict(sentence=f'/sentences/{i}', edge=f'/sentences/{i}/edges/{j}',
+                              shared=link['ids'][0], occurrences='connection_' + link['ids'][1]))
+
+    def write(name, data):
+        with (directory / name).open('x', encoding='utf-8') as out:
+            json.dump(data, out, ensure_ascii=False, indent=2)
+            out.write('\n')
+
+    for k, (kind, title) in enumerate([('shared', 'Jaetut työobjektit'),
+                                       ('occurrences', 'Lausekohtaiset työobjektit')]):
+        def node_id(key):
+            return 'shape_' + key if k else key
+
+        routes = {o['id']: o for o in views[k] if 'source' in o}
+        objects = [dict(shapes[mapping[o['id']] if k else o['id']], **o)
+                   for o in views[k] if 'x' in o]
+        for obj in objects:
+            obj['id'] = node_id(obj['id'])
+        for sentence in sentences:
+            for link in sentence['links']:
+                route = routes[link['ids'][k]]
+                arrow = dict(route, type='domainStory:activity', pickedColor='black',
+                             source=node_id(route['source']), target=node_id(route['target']),
+                             name=link['label'] or '')
+                points = list(route['waypoints'])
+                for end in (0, -1):
+                    points[end] = dict(points[end], original=points[end])
+                arrow['waypoints'] = points
+                if k:
+                    arrow['id'] = 'connection_' + route['id']
+                if link['label'] is not None:
+                    arrow['number'] = sentence['number']
+                objects.append(arrow)
+        story = dict(version='4.0.0', title='Projektialoite – ' + title, scope={},
+                     description=next(o['info'] for o in egn['dst'] if 'info' in o),
+                     businessObjects=objects)
+        write(kind + '.egn', dict(iconSet=egn['domain'], domainStory=story))
+    write('trace.json', dict(source=STEM + '.esdm.yaml', gitBlob=YAML_BLOB, arrows=trace))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('checkout', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument("--editor-dir", type=Path, help="New directory for EGN copies and trace")
     args = parser.parse_args()
-    data = prepare(args.checkout)
+    data = prepare(args.checkout, args.editor_dir)
     template = (ROOT / 'compare.html').read_text()
     page, count = re.subn(r'(<script [^>]*id="payload">)\s*null\s*(</script>)',
                           lambda m: m[1] + json.dumps(data).replace('<', r'\u003c') + m[2],

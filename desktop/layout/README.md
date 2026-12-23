@@ -43,7 +43,7 @@ node compare.test.mjs preview/DSM-vertailu.html
 
 Open the generated file locally. Arrow keys move between sentences. Select a node to list related sentences. Switch between the full story and a fitted sentence, or use the text differences button to cycle through differences. The browser test uses Chrome on macOS or the executable specified by CHROME_BIN.
 
-The page joins all 90 arrows using explicit aliases for the pinned story, sentence number and directed endpoints. It rejects ambiguous matches. Only the 21 unnumbered continuations in this fixture use a numeric ID prefix as a fallback. The EGN IDs connection_22a and connection_22b both have number 23. Five activity labels differ between the source formats.
+The [fixture map](evidence/edge-map.json) lists legacy EGN arrows in YAML sentence and edge order. The initial mapping used directed endpoints and sentence numbers, with numeric ID prefixes for the 21 unnumbered continuations. The generator now reads this explicit table, checks both source blobs, verifies direction and available numbers, and requires complete coverage. It never parses IDs to resolve a sentence. The EGN IDs connection_22a and connection_22b both have number 23. Five activity labels differ between the source formats.
 
 | Sentence | EGN ID | Occurrence geometry ID |
 | --- | --- | --- |
@@ -54,3 +54,20 @@ The page joins all 90 arrows using explicit aliases for the pinned story, senten
 | 22 | connection_22_prepare | e-21-0 |
 
 Display names come from EGN. Activity labels and work object notes come from YAML, with the original EGN wording shown for differences. This mapping is specific to the source blobs in compare.py. It cannot disambiguate arbitrary parallel sentences or produce stable IDs across revisions. The generated page contains source text and stays local.
+
+## Editable EGN copies
+
+From desktop/layout, use the same pinned checkout and a fresh output directory. Generated files contain source text and stay local. The generator refuses to reuse a directory to protect manual edits.
+
+```sh
+mkdir -p preview
+python3 compare.py /path/to/esdm-linkml preview/egon/vertailu.html --editor-dir preview/egon
+npm --prefix .. run build -- --debug --bundles app
+DSM_PROJECTION_TEST_DIR="$PWD/preview/egon" npm --prefix .. run smoke
+```
+
+Open shared.egn (41 nodes) or occurrences.egn (69 nodes) in the desktop app with Cmd+O. Save As keeps the generated input available for another test. Each EGN 4 copy uses the same YAML activity labels, including the five differences above, and the legacy icon set, description and node names. Unlabelled edges display empty text without a sequence number. Neither source file changes. Scope is unspecified. Annotations, groups and the distinction between absent and empty text cannot be recovered reliably from these copies.
+
+In trace.json each arrow in both drawings maps to an edge and sentence JSON Pointer in the identified YAML Git blob. The pointers work only for that revision. They do not establish identity across edits or revisions. The trace describes the initial projections and is not updated by the editor.
+
+The [debug WebView test](editor-smoke.js) imports both copies, moves one node 40 units right using the editor command stack, saves to a temporary file, restores the unmodified input and reopens the saved file. It checks all node names and relative positions, 90 rendered connections, directed endpoints, labels and numbers. Egon aligns the drawing to the origin on import, so the test allows a uniform translation. It does not check exact routes, native picker interaction or semantic edits back to YAML.
