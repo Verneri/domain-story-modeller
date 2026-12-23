@@ -155,48 +155,111 @@ export function exportStory({ text, view, baseline, trace }, current) {
       live.size === baseline.businessObjects.length,
     "elements added or removed",
   );
-  const actors = new Set();
   const edits = [];
-  for (const before of baseline.businessObjects) {
+  const nodes = new Map();
+  const names = new Set();
+  const implicit = new Set();
+  const sentenceOf = (path) => path.split("/")[2];
+  const occurrence = (id, scope) => JSON.stringify([id, scope]);
+  const pairs = baseline.businessObjects.map((before) => {
     const after = live.get(before.id);
     check(
       after &&
         before.type === after.type &&
-        before.source === after.source &&
-        before.target === after.target,
-      "element or connection changed",
+        Boolean(before.source) === Boolean(after.source),
+      "element type or identity changed",
     );
     const refs = trace.get(before.id);
     check(refs?.length, "missing source trace");
+    return { before, after, refs };
+  });
+
+  // Resolve the final names first. A reconnected arrow may also point at a renamed node.
+  for (const { before, after, refs } of pairs) {
+    if (before.source) continue;
+    const actor = before.type.startsWith("domainStory:actor");
+    const kind = actor ? "actor" : "workObject";
+    const scopes = new Set(
+      refs.map(({ path }) => (actor ? "story" : sentenceOf(path))),
+    );
     const changed = before.name !== after.name;
-    if (before.type.startsWith("domainStory:actor")) {
+    check(
+      typeof after.name === "string" && /^[a-z][a-z0-9-]*$/.test(after.name),
+      "names must be lowercase ESDM identifiers",
+    );
+    check(
+      !changed || scopes.size === 1,
+      "shared work object spans multiple sentences. Rename it in Sentence Occurrences",
+    );
+    const declarations = refs.filter(
+      ({ path }) =>
+        path.startsWith("/actors/") || path.includes("/workObjects/"),
+    );
+    for (const scope of view === "shared" ? ["shared"] : scopes) {
+      const key = JSON.stringify([kind, scope, after.name]);
+      check(!names.has(key), "duplicate " + kind + " name " + after.name);
+      names.add(key);
+    }
+    for (const scope of scopes) {
+      if (!declarations.some(({ path }) => actor || sentenceOf(path) === scope))
+        implicit.add(occurrence(before.id, scope));
+    }
+    if (changed)
+      for (const { path } of declarations)
+        edits.push({ path: path + "/name", value: after.name });
+    nodes.set(before.id, {
+      kind,
+      scopes,
+      name: after.name,
+      originalName: before.name,
+    });
+  }
+
+  for (const { before, after, refs } of pairs) {
+    if (!before.source) continue;
+    const path = refs[0].path;
+    check(
+      (before.number ?? null) === (after.number ?? null),
+      "activity number changed",
+    );
+    for (const [side, key] of [
+      ["from", "source"],
+      ["to", "target"],
+    ]) {
+      const target = nodes.get(after[key]);
+      check(target, "unknown endpoint");
+      const scope = target.kind === "actor" ? "story" : sentenceOf(path);
       check(
-        typeof after.name === "string" && /^[a-z][a-z0-9-]*$/.test(after.name),
-        "actor names must be lowercase ESDM identifiers",
+        target.scopes.has(scope),
+        "work object belongs to a different sentence",
       );
-      check(!actors.has(after.name), "duplicate actor name " + after.name);
-      actors.add(after.name);
-      if (changed)
-        for (const { path } of refs) {
-          edits.push({
-            path: path + (path.startsWith("/actors/") ? "/name" : "/actor"),
-            value: after.name,
-          });
-        }
-    } else if (before.source) {
-      check(
-        (before.number ?? null) === (after.number ?? null),
-        "activity number changed",
-      );
-      if (changed) {
-        check(typeof after.name === "string", "invalid activity text");
+      implicit.delete(occurrence(after[key], scope));
+      const original = nodes.get(before[key]);
+      check(original, "unknown original endpoint");
+      if (original.kind !== target.kind) {
         edits.push({
-          path: refs[0].path + "/label",
-          value: after.name || undefined,
+          path: path + "/" + side,
+          value: { [target.kind]: target.name },
+        });
+      } else if (
+        before[key] !== after[key] ||
+        target.name !== original.originalName
+      ) {
+        edits.push({
+          path: path + "/" + side + "/" + target.kind,
+          value: target.name,
         });
       }
-    } else check(!changed, "work object renamed");
+    }
+    if (before.name !== after.name) {
+      check(typeof after.name === "string", "invalid activity text");
+      edits.push({ path: path + "/label", value: after.name || undefined });
+    }
   }
+  check(
+    !implicit.size,
+    "reconnecting would remove the last reference to an undeclared node",
+  );
   if (!edits.length) return text;
   const doc = parseDocument(text);
   const expected = doc.toJS({ maxAliasCount: 0 });

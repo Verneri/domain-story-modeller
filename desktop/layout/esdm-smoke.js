@@ -78,6 +78,20 @@ function esdmSmoke(bytes) {
           window.egon
             .get("modeling")
             .updateLabel(registry.get(actor.id), "sales-agent");
+          const buyer = registry.get(
+            objects.find((o) => o.name === "buyer").id,
+          );
+          const continuation = registry.get(
+            objects.find((o) => o.source && o.id.endsWith("_0_1")).id,
+          );
+          window.egon.get("modeling").reconnectEnd(continuation, buyer, {
+            x: buyer.x + 40,
+            y: buyer.y + 40,
+          });
+          if (view === "occurrences")
+            window.egon
+              .get("modeling")
+              .updateLabel(registry.get(edge.target), "new-project-idea");
           window.egon.get("commandStack").execute("element.updateLabel", {
             element: registry.get(edge.id),
             newLabel: "esittelee ehdotuksen",
@@ -96,6 +110,16 @@ function esdmSmoke(bytes) {
               : ["edited.esdm.yaml", exported],
           );
           const edited = snapshot();
+          const byId = new Map(edited.map((o) => [o.id, o]));
+          check(
+            byId.get(byId.get(continuation.id).target).name === "buyer",
+            "reconnected continuation",
+          );
+          if (view === "occurrences")
+            check(
+              byId.get(byId.get(edge.id).target).name === "new-project-idea",
+              "renamed occurrence",
+            );
           check(
             edited.some((o) => o.name === "sales-agent") &&
               edited.some((o) => o.name === "esittelee ehdotuksen"),

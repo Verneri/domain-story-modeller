@@ -173,3 +173,100 @@ test("reject ambiguous renames, topology and unsupported semantic changes", () =
     );
   }
 });
+
+test("rename one occurrence and reconnect to a renamed actor without changing a parallel sentence", () => {
+  const view = "occurrences";
+  const text = yaml
+    .replace("annotation: draft", "annotation: draft, groups: [office]")
+    .replace("label: prepares", "label: ''");
+  const { source, trace, story: baseline } = project(text, view);
+  const current = structuredClone(baseline);
+  const [first, second, third] = current.businessObjects.filter(
+    (o) => o.source,
+  );
+  const byId = new Map(current.businessObjects.map((o) => [o.id, o]));
+  byId.get(first.target).name = "draft-order";
+  byId.get(second.target).name = "client";
+  first.source = second.target;
+  const expected = structuredClone(source);
+  expected.sentences[0].workObjects[0].name = "draft-order";
+  expected.sentences[0].edges[0].to.workObject = "draft-order";
+  expected.sentences[0].edges[1].from.workObject = "draft-order";
+  expected.sentences[0].edges[0].from.actor = "client";
+  expected.sentences[0].edges[1].to.actor = "client";
+  const origin = { text, view, trace, baseline };
+  assert.deepEqual(
+    project(exportStory(origin, current), view).source,
+    expected,
+  );
+  first.target = third.target;
+  assert.throws(() => exportStory(origin, current), /different sentence/);
+  first.target = second.source;
+  second.target = third.source;
+  first.source = third.source;
+  assert.throws(() => exportStory(origin, current), /last reference/);
+});
+test("change endpoint kind and preserve an implicit occurrence", () => {
+  const view = "occurrences";
+  const { source, trace, story: baseline } = project(yaml, view);
+  const current = structuredClone(baseline);
+  const [a, b, c] = current.businessObjects.filter((o) => o.source);
+  a.target = b.target;
+  current.businessObjects.find((o) => o.id === c.target).name = "new-order";
+  source.sentences[0].edges[0].to = { actor: "buyer" };
+  source.sentences[1].edges[0].to.workObject = "new-order";
+  assert.deepEqual(
+    project(exportStory({ text: yaml, view, trace, baseline }, current), view)
+      .source,
+    source,
+  );
+});
+test("reject a work object name collision within one sentence", () => {
+  const text = yaml.replace(
+    "workObjects: [",
+    "workObjects: [{name: invoice}, ",
+  );
+  const view = "occurrences";
+  const { trace, story: baseline } = project(text, view);
+  const current = structuredClone(baseline);
+  current.businessObjects.find((o) => o.name === "invoice").name = "order";
+  assert.throws(
+    () => exportStory({ text, view, trace, baseline }, current),
+    /duplicate workObject/,
+  );
+});
+
+if (process.env.DSM_ESDM_EXPERIMENT_013) {
+  test("work-item-rejection: rename only sentence 44 and retain all source annotations", async () => {
+    const { readFileSync } = await import("node:fs");
+    const text = readFileSync(
+      process.env.DSM_ESDM_EXPERIMENT_013 +
+        "/variants/work-item-rejection.esdm.yaml",
+      "utf8",
+    );
+    for (const view of ["shared", "occurrences"]) {
+      const { source, trace, story: baseline } = project(text, view);
+      const index = source.sentences.findIndex((s) => s.sequenceNumber === 44);
+      const current = structuredClone(baseline);
+      const item = current.businessObjects.find((o) =>
+        trace
+          .get(o.id)
+          .some((r) => r.path === "/sentences/" + index + "/workObjects/0"),
+      );
+      assert.equal(item.name, "work-items");
+      item.name = "rejected-work-items";
+      const origin = { text, view, baseline, trace };
+      if (view === "shared") {
+        assert.throws(() => exportStory(origin, current), /multiple sentences/);
+        continue;
+      }
+      const expected = structuredClone(source);
+      expected.sentences[index].workObjects[0].name = item.name;
+      expected.sentences[index].edges[0].to.workObject = item.name;
+      assert.deepEqual(
+        project(exportStory(origin, current), view).source,
+        expected,
+      );
+    }
+  });
+}

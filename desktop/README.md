@@ -29,10 +29,12 @@ After importing YAML, use **File → Export ESDM YAML Copy…** and choose a new
 
 - Rename actors using lowercase ESDM names such as `sales-agent`. All original actor references are updated, including implicit actors.
 - Edit an activity label without changing its number. Clearing an existing label removes the field. Unchanged empty and absent labels stay distinct.
-- Changes to work object names, story properties, numbering, element types or graph structure block export. Use EGN to keep those edits.
+- Rename a work object in **Sentence Occurrences** to update its declaration and references in that sentence. A shared node spanning several sentences cannot be renamed on export. A duplicate name within the same sentence also blocks export.
+- Reconnect an arrow to an existing actor or to a work object already present in the arrow’s sentence. Removing the last reference to an undeclared actor or work object would erase it from the source, so export stops in that case.
+- Changes to story properties, numbering, element types, additions and deletions still block export. Use EGN to keep those edits.
 - Visual edits stay in EGN or a separate layout file. YAML export leaves the EGN dirty flag alone.
 
-Without semantic edits the copy preserves the input text. After edits the YAML library may reformat the document. The exporter reparses it and checks the resulting structure against the intended edits. This check covers the supported projection and does not run the official ESDM linter. Renaming actors can invalidate layout IDs on reimport.
+Without semantic edits the copy preserves the input text. After edits the YAML library may reformat the document. The exporter reparses it and checks the resulting structure against the intended edits. This check covers the supported projection and does not run the official ESDM linter. Renaming nodes can invalidate layout IDs on reimport.
 
 ## Layout menu on the experiment branch
 
