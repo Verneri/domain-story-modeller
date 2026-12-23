@@ -1,3 +1,4 @@
+import { AutosaveService } from 'src/app/tools/autosave/services/autosave.service';
 import { EditorRpc, type RpcRequest } from './rpc';
 import { APP_BOOTSTRAP_LISTENER, effect, inject, NgZone } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -9,6 +10,7 @@ import { EditorAdapter } from './editor';
 import {
   Action,
   DesktopChanges,
+  DesktopAutosave,
   DesktopModeler,
   Documents,
   Invoke,
@@ -32,6 +34,7 @@ interface Host extends Window {
 }
 
 appConfig.providers.push(
+  { provide: AutosaveService, useClass: DesktopAutosave },
   { provide: DirtyFlagService, useExisting: DesktopChanges },
   { provide: ModelerService, useClass: DesktopModeler },
   {

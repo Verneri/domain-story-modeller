@@ -4,7 +4,7 @@ export function reviewProposal(
   after: unknown,
   yaml: string,
   decide: (apply: boolean) => Promise<void>,
-  newStory = false,
+  newStory?: { restoredTitle?: string },
 ) {
   const dialog = document.createElement('dialog');
   dialog.id = 'dsm-review';
@@ -30,10 +30,17 @@ export function reviewProposal(
     <main><section></section><details><summary>Proposed ESDM YAML</summary><pre></pre></details></main>
     <footer><button autofocus value="reject">Reject</button><button value="apply">Apply changes</button></footer>`;
   if (newStory) {
-    dialog.querySelector('header')!.textContent =
-      'Review new MCP story · Create an unsaved diagram in Egon';
-    dialog.querySelector('header')!.id = 'dsm-heading';
-    dialog.querySelector('button[value=apply]')!.textContent = 'Create story';
+    const header = dialog.querySelector('header')!;
+    const switching = newStory.restoredTitle !== undefined;
+    header.querySelector('h2')!.textContent = 'Review new MCP story';
+    header.lastChild!.textContent = switching
+      ? 'Creating this story will switch away from the restored draft “' +
+        newStory.restoredTitle +
+        '”. Reject to stay here. Autosaved drafts are kept according to your draft history settings.'
+      : 'Create an unsaved diagram in Egon.';
+    dialog.querySelector('button[value=apply]')!.textContent = switching
+      ? 'Switch to new story'
+      : 'Create story';
   }
   const list = dialog.querySelector('section')!;
   const record = (v: unknown): v is Record<string, unknown> =>

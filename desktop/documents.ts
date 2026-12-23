@@ -5,6 +5,8 @@ import {
   type ImportedStory,
 } from './layout/editor-layout.js';
 import { inject, Injectable, signal } from '@angular/core';
+import { AutosaveService } from 'src/app/tools/autosave/services/autosave.service';
+import type { Draft } from 'src/app/tools/autosave/domain/draft';
 import { INITIAL_TITLE } from 'src/app/domain/entities/constants';
 import { DirtyFlagService } from 'src/app/tools/modeler/services/dirty-flag.service';
 import { ModelerService } from 'src/app/tools/modeler/services/modeler.service';
@@ -36,6 +38,7 @@ export type Invoke = <T>(
 export class DesktopChanges extends DirtyFlagService {
   readonly file = signal<Handle | null>(null);
   generation = 0;
+  restoredDraftAvailable?: () => boolean;
   origin?: ImportedStory;
   layout = new EditorLayout();
 
@@ -49,9 +52,36 @@ export class DesktopChanges extends DirtyFlagService {
 
   replaced() {
     this.generation++;
+    this.restoredDraftAvailable = undefined;
     this.origin = undefined;
     this.layout = new EditorLayout();
     this.saved(null);
+  }
+}
+
+// Only startup recovery is eligible for a new-story switch. A manual import
+// or reset clears the marker even if the resulting diagram looks identical.
+@Injectable()
+export class DesktopAutosave extends AutosaveService {
+  private readonly changes = inject(DesktopChanges);
+  private recovering = false;
+
+  override loadLatestDraft() {
+    this.recovering = true;
+    try {
+      super.loadLatestDraft();
+    } finally {
+      this.recovering = false;
+    }
+  }
+
+  override loadDraft(draft: Draft, fitToScreen = false) {
+    const saved = this.recovering ? JSON.stringify(draft) : undefined;
+    super.loadDraft(draft, fitToScreen);
+    if (saved) {
+      this.changes.restoredDraftAvailable = () =>
+        this.getDrafts().some((item) => JSON.stringify(item) === saved);
+    }
   }
 }
 

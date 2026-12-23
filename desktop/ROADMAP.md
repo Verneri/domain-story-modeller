@@ -29,7 +29,7 @@
 - [x] Review and apply semantic edits to a standalone Neovim YAML buffer with conflict detection and undo.
 - [x] Propose UUID-targeted semantic changes over MCP and accept or reject them through Neovim.
 - [x] Review MCP proposals on desktop ESDM imports in Egon and restrict the tunnel to inspection and proposals.
-- [x] Propose the first story without a file or Neovim and transfer accepted YAML into an empty Neovim buffer.
+- [x] Propose the first story without a file or Neovim, including after automatic draft recovery, and transfer accepted YAML into an empty Neovim buffer.
 - [x] Test read-only DSM access with a loopback tunnel proxy.
 - [ ] Verify the hosted ChatGPT connection in an authorized workspace.
 - [ ] Coordinate source-preserving DST edits and cross-revision identity with ESDM-LinkML.

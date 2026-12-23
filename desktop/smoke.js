@@ -34,6 +34,69 @@ function smoke(fixture) {
             document.querySelector("#canvas .djs-connection"),
             "recovered diagram",
           );
+          const call = async (method, params = {}) =>
+            (await rpc.reply({ method, params })).result;
+          const recovered = JSON.stringify(editor.snapshot());
+          const drafts = () =>
+            JSON.parse(localStorage.getItem("autosaveDrafts"));
+          const persisted = JSON.stringify(drafts()[0]);
+          const firstStory = {
+            name: "new-story",
+            domain: "library",
+            sentences: [
+              {
+                sequenceNumber: 1,
+                edges: [
+                  {
+                    from: { actor: "reader" },
+                    to: { workObject: "book" },
+                    label: "borrows",
+                  },
+                ],
+              },
+            ],
+          };
+          const offer = async () => {
+            const reply = await rpc.reply({
+              method: "story.proposeNew",
+              params: firstStory,
+            });
+            check(
+              reply.result?.queued,
+              "startup proposal: " + reply.error?.message,
+            );
+            check(
+              document
+                .querySelector("#dsm-review header")
+                .textContent.includes("Desktop test"),
+              "missing restored draft warning",
+            );
+            check(
+              JSON.stringify(editor.snapshot()) === recovered,
+              "preview changed restored diagram",
+            );
+          };
+          await offer();
+          document.querySelector("#dsm-review [value=reject]").click();
+          check(
+            JSON.stringify(editor.snapshot()) === recovered,
+            "reject changed restored draft",
+          );
+          await offer();
+          document.querySelector("#dsm-review [value=apply]").click();
+          await waitFor(() => !documents.isBusy, "waiting for first story");
+          check(
+            editor.title() === "new-story" && editor.dirty(),
+            "switch from recovered draft",
+          );
+          check(
+            drafts().some((d) => JSON.stringify(d) === persisted),
+            "draft removed on switch",
+          );
+          check(
+            !(await call("story.proposeNew", firstStory)),
+            "second proposal replaced dirty story",
+          );
           const yaml = `apiVersion: schema.esdm.io/domain-storytelling/v1
 kind: domain-story
 scope: {domain: kirjasto}
@@ -50,8 +113,6 @@ sentences:
               ? "discard"
               : ["testi.esdm.yaml", yaml],
           );
-          const call = async (method, params = {}) =>
-            (await rpc.reply({ method, params })).result;
           const status = await call("editor.status");
           check(status.reviewIn === "Egon", "missing desktop preview");
           const params = {
@@ -148,6 +209,11 @@ sentences:
           "rendered connection",
         );
         check(!editor.dirty(), "clean after import");
+        check(
+          (await rpc.reply({ method: "story.proposeNew", params: {} })).error
+            ?.code === -32005,
+          "manual EGN import treated as restored draft",
+        );
         editor.fit();
 
         story.businessObjects[0].name = "detached";

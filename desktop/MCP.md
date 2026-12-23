@@ -61,7 +61,7 @@ Ask ChatGPT to call `dsm_propose_story` directly. This tool is available in prop
 }
 ```
 
-Use one to fifty sentences. The editor must be empty and clean. Review the YAML and select **Create story** or **Reject** in Egon. A queued result means the proposal is waiting for local approval. After approval, call `dsm_status` for the new document handle. The diagram is unsaved. Export an ESDM copy or use [`:DstReceive`](RPC.md#receive-a-story) to bring the accepted source to Neovim.
+Use one to fifty sentences. Start in an empty window or with the unchanged draft automatically restored at startup. Review the YAML in Egon. Select **Create story** in an empty window or **Switch to new story** to leave the named restored draft. **Reject** keeps the current diagram. A switch requires the recovered draft to still exist in autosave history. Normal draft retention limits apply, so save important work separately. Manual imports, active previews and unsaved edits block switching. A queued result means the proposal is waiting for local approval. After approval, call `dsm_status` for the new document handle. The diagram is unsaved. Export an ESDM copy or use [`:DstReceive`](RPC.md#receive-a-story) to bring the accepted source to Neovim.
 
 ## Propose semantic changes
 

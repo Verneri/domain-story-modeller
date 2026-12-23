@@ -148,7 +148,7 @@ fn tools() -> Vec<Tool> {
         ("dsm_select","story.select","Highlight a zero-based sentence in source order.",step,&[]),
         ("dsm_replay","story.replay","Highlight a zero-based step in sequence order.",step,&[]),
         ("dsm_layout","story.layout","Rearrange the preview respecting pinned nodes. Undoable.",doc,&[]),
-        ("dsm_propose_story","story.proposeNew","Start from scratch in an empty Egon window. Propose a new story for local approval. Can launch Egon on Mac. No file or Neovim needed. Use lowercase kebab-case identifiers. Await user approval before inspecting.", &["domain","name","sentences"],&[]),
+        ("dsm_propose_story","story.proposeNew","Start from scratch in an empty Egon window or over an unchanged automatically restored draft. Propose a new story for local approval. Can launch Egon on Mac. No file or Neovim needed. Use lowercase kebab-case identifiers. Await user approval before inspecting.", &["domain","name","sentences"],&[]),
         ("dsm_add_sentence","story.propose","Propose appending one ESDM sentence. Local review required in Egon or Neovim. Own MCP previews return a dry run.", &["document","sentence"],&[]),
         ("dsm_rename_actor","story.propose","Propose an actor rename by UUID, including its references.", &["document","actor","name"],&[]),
         ("dsm_change_label","story.propose","Propose changing an edge label by UUID. Empty removes the label.", &["document","edge","label"],&[]),

@@ -86,7 +86,7 @@ Send one UTF-8 JSON-RPC 2.0 request terminated by a newline per connection. Read
 | --- | --- | --- |
 | editor.status | none | title, dirty flag, remote document and version, selectedIndex for a single source arrow or null |
 | story.open | text, nonnegative integer version, optional view (occurrences or shared), previous document for refresh, optional incremental and reviewable booleans and review ID | new opaque document handle, version, title, sentence count and source lines |
-| story.proposeNew | domain, name, sentences | new proposal for a blank desktop drawing |
+| story.proposeNew | domain, name, sentences | new proposal in a blank window or with an unchanged, still stored startup draft |
 | story.receive | document | locally accepted desktop YAML and view |
 | story.propose | document, changes, optional dryRun | validated candidate or pending proposal for standalone YAML review |
 | story.review | document, original text | proposed YAML text, review ID and refresh flag |

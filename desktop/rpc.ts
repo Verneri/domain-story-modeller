@@ -143,7 +143,8 @@ export class EditorRpc {
     if (method === 'story.proposeNew') {
       const generation = this.changes.generation;
       const snapshot = JSON.stringify(this.editor.snapshot());
-      const empty = () =>
+      const restored = this.changes.restoredDraftAvailable;
+      const canStart = () =>
         !active &&
         generation === this.changes.generation &&
         !this.documents.isBusy &&
@@ -151,16 +152,18 @@ export class EditorRpc {
         !this.changes.file() &&
         !this.changes.origin &&
         !model.get('directEditing').isActive() &&
-        !this.editor.snapshot().domainStory.businessObjects.length &&
+        (restored
+          ? restored()
+          : !this.editor.snapshot().domainStory.businessObjects.length) &&
         snapshot === JSON.stringify(this.editor.snapshot());
-      if (!empty())
+      if (!canStart())
         throw new RpcError(
           -32005,
-          'Start in an empty Egon window. Existing drawings cannot be replaced.',
+          'Use an empty window or an unchanged startup draft. Save your work before starting another story.',
         );
       const text = await draftStory(params);
       const candidate = await importEsdm(text, 'occurrences');
-      if (!empty() || this.draftId)
+      if (!canStart() || this.draftId)
         throw new RpcError(-32005, 'Editor changed while preparing the story.');
       const id = crypto.randomUUID();
       reviewProposal(
@@ -172,7 +175,8 @@ export class EditorRpc {
           this.draftId = undefined;
           if (!apply) return;
           try {
-            if (!empty()) throw Error('Editor changed. Request a fresh story.');
+            if (!canStart())
+              throw Error('Editor changed. Request a fresh story.');
             await this.documents.startStory(text);
             this.messages.open(
               'Story created. Use :DstReceive in an empty Neovim buffer to get the YAML.',
@@ -183,7 +187,7 @@ export class EditorRpc {
             this.messages.open(String(error), 'Dismiss');
           }
         },
-        true,
+        { restoredTitle: restored ? this.editor.title() : undefined },
       );
       this.draftId = id;
       return {
