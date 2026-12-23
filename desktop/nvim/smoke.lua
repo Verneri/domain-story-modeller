@@ -40,6 +40,23 @@ local doc = vim.b.dst_story.document
 request('story.select', {document=doc, index=2}, -32602)
 local step=request('story.replay', {document=doc,index=1})
 assert(step.number==2 and #step.ids==3)
+-- The hidden WebView responds to sentence 2 by moving and pinning a node
+-- and selecting the first arrow. After a refresh it checks the pin and
+-- position before selecting the new third arrow.
+vim.api.nvim_buf_set_lines(0, 3, 4, false, {'name: sync-test'})
+vim.api.nvim_win_set_cursor(0, {9, 0})
+vim.cmd('DstPreview')
+assert(vim.wait(10000, function() return vim.fn.line('.') == 6 end), 'cursor → selection → cursor')
+vim.api.nvim_buf_set_lines(0, -1, -1, false, {
+  '  - sequenceNumber: 3',
+  '    edges: [{from: {actor: clerk}, to: {workObject: receipt}, label: sends}]',
+})
+vim.api.nvim_exec_autocmds('TextChanged', {buffer = 0})
+assert(vim.wait(10000, function() return vim.fn.line('.') == 10 end), 'pinned incremental refresh')
+assert(vim.b.dst_story.sentences == 3)
+doc = vim.b.dst_story.document
+vim.cmd('DstPreviewStop')
+print('Two-way navigation and pinned incremental layout passed')
 if vim.env.DSM_DST_PREVIEW and vim.env.DSM_DST_FIXTURE then
   vim.g.dst_preview_cli = vim.env.DSM_DST_PREVIEW
   vim.bo.filetype = 'dst'

@@ -195,7 +195,11 @@ export class Documents {
     return this.busy;
   }
 
-  async openBuffer(text: string, view: 'occurrences' | 'shared') {
+  async openBuffer(
+    text: string,
+    view: 'occurrences' | 'shared',
+    incremental = false,
+  ) {
     if (this.busy) throw Error('Editor busy');
     this.busy = true;
     try {
@@ -205,6 +209,7 @@ export class Documents {
         view,
         this.serialize(),
         this.changes.generation,
+        incremental,
       );
     } finally {
       this.busy = false;
@@ -217,8 +222,21 @@ export class Documents {
     action: 'occurrences' | 'shared',
     before: string,
     generation: number,
+    incremental = false,
   ) {
-    const { contents, trace, sentences } = await importEsdm(text, action);
+    const previous =
+      incremental && this.changes.origin
+        ? {
+            source: this.changes.origin.source,
+            objects: JSON.parse(before).domainStory.businessObjects,
+            pins: this.changes.layout.pins,
+          }
+        : undefined;
+    const { contents, trace, sentences, source, pins } = await importEsdm(
+      text,
+      action,
+      previous,
+    );
     if (
       generation !== this.changes.generation ||
       before !== this.serialize() ||
@@ -230,7 +248,9 @@ export class Documents {
       filename.replace(/\.esdm\.yaml$/, '.egn'),
       true,
     );
+    this.changes.layout.mark(this.modeler.getModeler(), pins);
     this.changes.origin = {
+      source,
       filename,
       trace,
       sentences,

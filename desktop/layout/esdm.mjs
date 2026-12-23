@@ -1,6 +1,6 @@
 import { planStructure, applyStructure } from "./structure.mjs";
 import { parseDocument, LineCounter } from "yaml";
-import { fullLayout } from "./layout.mjs";
+import { refreshLayout } from "./refresh.mjs";
 
 function requireAt(ok, path) {
   if (!ok) throw Error("Invalid ESDM at " + path);
@@ -134,13 +134,15 @@ export function project(text, view) {
   return { source, trace, story, sentences };
 }
 
-export async function importStory(text, view) {
+export async function importStory(text, view, previous) {
   const { source, trace, story, sentences } = project(text, view);
-  story.businessObjects = await fullLayout(story.businessObjects);
+  const plan = await refreshLayout(story.businessObjects, source, previous);
+  story.businessObjects = plan.objects;
   return {
     source,
     trace,
     sentences,
+    pins: plan.pins,
     contents: JSON.stringify({ domainStory: story }),
   };
 }

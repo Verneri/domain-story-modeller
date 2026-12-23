@@ -75,8 +75,63 @@ function M.stop()
   if not s then return end
   if s.group then api.nvim_del_augroup_by_id(s.group) end
   cancel_timer(s)
+  if s.poll then s.poll:close() end
   input.clear(s.buf)
   vim.diagnostic.reset(diagnostics, s.buf)
+end
+
+local function source_line(state, index)
+  if state.source_map then
+    local span = state.source_map['/sentences/' .. index]
+    return span and span.line + 1 + state.offset
+  end
+  return state.lines and state.lines[index + 1]
+end
+
+-- Poll only the active, unmodified preview. A sentence highlight selects a
+-- group, whereas a single arrow selected in Egon is a navigation request.
+local function sync(s)
+  local function ready()
+    return active == s and s.started and not sending and not s.timer
+      and api.nvim_get_current_buf() == s.buf and api.nvim_get_mode().mode == 'n'
+  end
+  if s.polling or not ready() then return end
+  local state = vim.b[s.buf].dst_story
+  if not state or state.version ~= api.nvim_buf_get_changedtick(s.buf) then return end
+  local line = api.nvim_win_get_cursor(0)[1]
+  local index
+  if line <= s.last_line and line > state.offset then
+    for i = 0, state.sentences - 1 do
+      local first = source_line(state, i)
+      if first and first <= line then index = i end
+    end
+  end
+  local select = index ~= nil and s.index ~= index
+  if index == nil then s.index = nil end
+  s.polling = true
+  M.request(select and 'story.select' or 'editor.status', {document = state.document, index = index}, function(result, err)
+    s.polling = false
+    if not ready() or state.version ~= api.nvim_buf_get_changedtick(s.buf)
+      or (vim.b[s.buf].dst_story or {}).document ~= state.document then return end
+    if err and err.code == -32003 then return end
+    if err or result.document ~= state.document then
+      M.stop()
+      return notify(err or {message = 'Editor changed. Live preview stopped.'})
+    end
+    if select then
+      s.index, s.arrow = index, nil
+    elseif api.nvim_win_get_cursor(0)[1] == line then
+      local arrow = result.selectedIndex
+      if type(arrow) == 'number' and arrow ~= s.arrow then
+        local target = source_line(state, arrow)
+        if target then
+          s.index = arrow
+          api.nvim_win_set_cursor(0, {target, 0})
+        end
+      end
+      s.arrow = arrow
+    end
+  end)
 end
 
 local function refresh(s)
@@ -100,6 +155,7 @@ local function refresh(s)
     }})
   end
   if not text then return invalid('Check the dst block delimiters or restart :DstPreview.') end
+  s.last_line = s.input.first and offset + select(2, text:gsub('\n', '')) or api.nvim_buf_line_count(buf)
   local state = vim.b[buf].dst_story
   if state and s.text == text then
     -- Surrounding prose moved the block. Only source navigation changes.
@@ -110,7 +166,7 @@ local function refresh(s)
   local function send(document, source_map)
     if not current() then return end
     sending = true
-    M.request('story.open', {text = document, view = s.view, version = version, document = state and state.document}, function(result, err)
+    M.request('story.open', {text = document, incremental = s.live and s.started or false, view = s.view, version = version, document = state and state.document}, function(result, err)
       sending = false
       if api.nvim_buf_is_loaded(buf) then
         if not err then
@@ -120,7 +176,7 @@ local function refresh(s)
           if current() then
             vim.diagnostic.reset(diagnostics, buf)
             if not s.live or not s.started then vim.notify(result.title .. ' · ' .. result.sentences .. ' sentences') end
-            s.started = true
+            s.started, s.index, s.arrow = true, nil, nil
           end
         elseif active == s then
           if err.code == -32000 then
@@ -168,6 +224,8 @@ function M.open(view, live)
   s.group = api.nvim_create_augroup('DstPreview', {clear = true})
   api.nvim_create_autocmd({'BufUnload', 'BufFilePre'}, {buffer = buf, group = s.group, callback = M.stop})
   if live then
+    s.poll = uv.new_timer()
+    s.poll:start(350, 350, vim.schedule_wrap(function() sync(s) end))
     api.nvim_create_autocmd({'TextChanged', 'TextChangedI', 'TextChangedP'}, {
       buffer = buf, group = s.group, callback = function()
         cancel_timer(s)
@@ -196,12 +254,9 @@ function M.command(method, number)
     if err then return notify(err) end
     if vim.api.nvim_get_current_buf() ~= buf or vim.api.nvim_buf_get_changedtick(buf) ~= state.version then return end
     if result.line and (vim.b[buf].dst_story or {}).document == result.document then
-      local line = result.line
-      if state.source_map then
-        local span = state.source_map['/sentences/' .. result.index]
-        if not span then return notify({message = 'Missing DST sentence location'}) end
-        line = span.line + 1 + (state.offset or 0)
-      end
+      local line = source_line(state, result.index)
+      if not line then return notify({message = 'Missing sentence location'}) end
+      if active and active.buf == buf then active.index, active.arrow = result.index, nil end
       vim.api.nvim_win_set_cursor(0, {line, 0})
       state.next = (index + 1) % state.sentences
       vim.b[buf].dst_story = state

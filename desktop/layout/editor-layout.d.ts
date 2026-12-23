@@ -2,6 +2,7 @@ import type { Invoke } from '../documents';
 
 export class EditorLayout {
   readonly pins: Set<string>;
+  mark(modeler: unknown, pins: Set<string>): void;
   run(
     action: 'pin' | 'unpin' | 'arrange' | 'saveLayout' | 'loadLayout',
     modeler: unknown,
@@ -15,7 +16,9 @@ export class EditorLayout {
 export function importEsdm(
   text: string,
   view: 'shared' | 'occurrences',
+  previous?: { source: unknown; objects: unknown[]; pins: Set<string> },
 ): Promise<{
+  pins: Set<string>;
   source: unknown;
   sentences: { number: number; line: number }[];
   trace: Map<string, { path: string; line: number }[]>;
@@ -23,6 +26,7 @@ export function importEsdm(
 }>;
 
 export interface ImportedStory {
+  source: unknown;
   filename: string;
   text: string;
   view: 'shared' | 'occurrences';

@@ -399,3 +399,83 @@ test("remove a declaration and adjacent arrows without shifting later edits", ()
   assert.equal(source.sentences[1].edges[0].label, "changed");
   assert.deepEqual(source.actors, [{ name: "seller", groups: ["office"] }]);
 });
+
+test("live refresh remaps shifted parallel occurrences and protects unresolved pins", async () => {
+  const initial = await importStory(yaml, "occurrences");
+  const objects = JSON.parse(initial.contents).domainStory.businessObjects;
+  const node = objects.find((o) => o.id.endsWith("_workObject_1_order"));
+  node.x = 317;
+  const previous = {
+    source: initial.source,
+    objects,
+    pins: new Set([node.id]),
+  };
+  const inserted = yaml.replace(
+    "sentences:",
+    `sentences:
+  - sequenceNumber: 6
+    edges: [{from: {actor: seller}, to: {workObject: order}, label: enters}]`,
+  );
+  const result = await importStory(inserted, "occurrences", previous);
+  const updated = JSON.parse(result.contents).domainStory.businessObjects;
+  const shifted = updated.find((o) => o.id.endsWith("_workObject_2_order"));
+  assert.equal(shifted.x, 317);
+  assert.deepEqual([...result.pins], [shifted.id]);
+  assert.deepEqual(
+    updated.find((o) => o.id.endsWith("_2_0")).waypoints,
+    objects.find((o) => o.id.endsWith("_1_0")).waypoints,
+  );
+  assert.ok(
+    updated.filter((o) => o.source).every((o) => o.waypoints.length >= 2),
+  );
+  await assert.rejects(
+    importStory(yaml.replaceAll("order", "receipt"), "occurrences", previous),
+    /pinned node/,
+  );
+});
+
+if (process.env.DSM_ESDM_EXPERIMENT_013) {
+  test("inserting a first sentence preserves all 41 or 69 positions in experiment 013", async () => {
+    const { readFileSync } = await import("node:fs");
+    const text = readFileSync(
+      process.env.DSM_ESDM_EXPERIMENT_013 +
+        "/supplier-led-project-initiative.esdm.yaml",
+      "utf8",
+    );
+    for (const view of ["shared", "occurrences"]) {
+      const before = await importStory(text, view);
+      const objects = JSON.parse(before.contents).domainStory.businessObjects;
+      const nodes = objects.filter((o) => !o.source);
+      assert.equal(nodes.length, view === "shared" ? 41 : 69);
+      nodes[0].x += 37;
+      const source = structuredClone(before.source);
+      source.sentences.unshift({
+        sequenceNumber: 100,
+        edges: [
+          {
+            from: { actor: "preview-tester" },
+            to: { workObject: "preview-object" },
+            label: "uses",
+          },
+        ],
+      });
+      const result = await importStory(JSON.stringify(source), view, {
+        source: before.source,
+        objects,
+        pins: new Set([nodes[0].id]),
+      });
+      const current = JSON.parse(result.contents).domainStory.businessObjects;
+      const index = new Map(current.map((o) => [o.id, o]));
+      for (const node of nodes) {
+        const id = node.id.replace(
+          /_workObject_(\d+)_/,
+          (_, i) => "_workObject_" + (Number(i) + 1) + "_",
+        );
+        assert.equal(index.get(id).x, node.x);
+        assert.equal(index.get(id).y, node.y);
+      }
+      assert.equal(result.pins.size, 1);
+      assert.equal(current.length, objects.length + 3);
+    }
+  });
+}

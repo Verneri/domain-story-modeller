@@ -99,9 +99,9 @@ export class EditorLayout {
   }
 }
 
-export async function importEsdm(text, view) {
+export async function importEsdm(text, view, previous) {
   const { importStory } = await import("./esdm.mjs");
-  return importStory(text, view);
+  return importStory(text, view, previous);
 }
 
 export async function exportEsdm(origin, current) {

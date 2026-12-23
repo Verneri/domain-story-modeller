@@ -20,11 +20,19 @@ Open a single Domain Storytelling v1 YAML document, a DST buffer or a supported 
 | `:DstLayout` | Apply the editor's undoable layout with pins respected |
 | `:DstFit` | Fit the diagram in the viewport |
 
-With `:DstOpenEgon`, refresh manually after changing the buffer. Selection and replay use the original source snapshot. Source positions refer to the first line of the sentence mapping. A changed editor drawing must be saved before replacing it. Save any layout you want to keep and release pins before reopening. Refresh calculates a new layout. No editor edits are sent back to the buffer. To use the YAML export, choose **File → Export ESDM YAML Copy…**.
+With `:DstOpenEgon`, refresh manually after changing the buffer. Selection and replay use the original source snapshot. Source positions refer to the first line of the sentence mapping. A changed editor drawing must be saved before replacing it. Manual opens calculate a new layout. Save any layout you want to keep and release pins before reopening. No editor edits are sent back to the buffer. To use the YAML export, choose **File → Export ESDM YAML Copy…**.
 
 ## Live preview
 
 Run `:DstPreview` once. Changes refresh after 400 ms of inactivity (configure with `vim.g.dst_preview_delay_ms`). Only one preview runs per Neovim instance. Another open or preview command, unloading the buffer or changing its filename stops the previous watch. A request already sent can finish. Parser errors appear as buffer diagnostics. Correct the input to resume. After an editor conflict or connection failure, resolve it and run the command again.
+
+### Follow the cursor and preserve positions
+
+During `:DstPreview`, move the cursor to a sentence in Normal mode to highlight its nodes and arrows. Select one arrow in Egon to jump to the beginning of its sentence. Selection is checked every 350 ms while the preview buffer is current and up to date. Insert mode and other buffers do not receive cursor jumps. Lines between sentence starts belong to the preceding sentence. In Markdown and Org, the block boundaries limit this lookup.
+
+After the initial layout, live refresh keeps matched node coordinates, pins and routes with matching endpoints. New nodes use available space near their neighbors. New connections use straight segments and can cross other elements. Use `:DstLayout` for a fresh arrangement. Save Layout As still stores a separate layout file.
+
+Matching is local to this projection. Actor and shared object names form part of the node IDs. For sentence-local objects, the editor compares sentence content, endpoints, and sequence numbers to track insertions. These are heuristics without persistent identities. Renaming a story or switching views can invalidate all matches. An unmatched pin blocks the update. Undo the text change or unpin the node and edit again. Semantic edits in a dirty diagram block replacement.
 
 ## Optional DST input
 
@@ -46,14 +54,14 @@ Send one UTF-8 JSON-RPC 2.0 request terminated by a newline per connection. Read
 
 | Method | Additional parameters | Result |
 | --- | --- | --- |
-| editor.status | none | title, dirty flag, remote document and version if available |
-| story.open | text, nonnegative integer version, optional view (occurrences or shared), previous document for refresh | new opaque document handle, version, title, sentence count |
+| editor.status | none | title, dirty flag, remote document and version, selectedIndex for a single source arrow or null |
+| story.open | text, nonnegative integer version, optional view (occurrences or shared), previous document for refresh, optional incremental boolean | new opaque document handle, version, title, sentence count and source lines |
 | story.select | document, index | source index, sequence number, line, highlighted IDs |
 | story.replay | document, index | same result in sequence order with ties in source order |
 | story.layout | document | document handle |
 | editor.fit | document | document handle |
 
-Protocol indexes are zero-based. Lua commands and source lines are one-based. Every open returns a new document handle. Switching documents via the GUI invalidates the old one. A refresh with a lower version is rejected. A diagram created from a buffer can be refreshed while still dirty only when the handle matches and the snapshot has not changed. The API does not accept paths, invoke shell commands or save files.
+Protocol indexes are zero-based. Lua commands and source lines are one-based. Every open returns a new document handle. Switching documents via the GUI invalidates the old one. A refresh with a lower version is rejected. A diagram created from a buffer can be refreshed while still dirty only when the handle matches and the snapshot has not changed. Same-view incremental refresh also accepts changes to node coordinates and edge waypoints. The API does not accept paths, invoke shell commands or save files.
 
 Error codes include -32001 for invalid credentials, -32002 for an unavailable session, -32003 for a busy editor, -32004 for stale references, -32005 for a protected document, -32000 for other editor errors, -32601 for unknown methods and -32602 for invalid parameters.
 
@@ -72,3 +80,5 @@ npm run smoke:rpc
 The optional test expects four sentences, selects sentence 45 at line 10, verifies five selected elements (three nodes and two arrows), then checks that invalid DST input leaves the last document active.
 
 The same fixture exercises live Markdown and Org previews, prose edits, source offsets, parser error recovery, stopping before a pending refresh and invalid delimiters.
+
+The [hidden WebView test](nvim/editor-smoke.js) moves and pins a node, selects an arrow and verifies the pin and coordinates after adding a sentence. Neovim checks both cursor jumps.

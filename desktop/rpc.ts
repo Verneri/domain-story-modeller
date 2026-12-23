@@ -29,7 +29,17 @@ export class EditorRpc {
     generation: number;
     snapshot: string;
     version: number;
+    semantic: string;
   };
+
+  private withoutGeometry() {
+    const data = this.editor.snapshot();
+    for (const object of data.domainStory.businessObjects) {
+      for (const key of ['x', 'y', 'waypoints'])
+        Reflect.deleteProperty(object, key);
+    }
+    return JSON.stringify(data);
+  }
 
   async reply(request: RpcRequest) {
     try {
@@ -56,7 +66,17 @@ export class EditorRpc {
       document: active?.id ?? null,
       version: active?.version ?? null,
     });
-    if (method === 'editor.status') return status();
+    if (method === 'editor.status') {
+      const selected = model.get('selection').get();
+      const arrow =
+        selected.length === 1 && selected[0].waypoints
+          ? selected[0]
+          : undefined;
+      const path =
+        active && arrow && this.changes.origin?.trace.get(arrow.id)?.[0]?.path;
+      const match = path?.match(/^\/sentences\/(\d+)\/edges\//);
+      return { ...status(), selectedIndex: match ? Number(match[1]) : null };
+    }
     if (
       ![
         'story.open',
@@ -87,24 +107,34 @@ export class EditorRpc {
       const refresh = active && params.document === active.id;
       if (refresh && version < active.version)
         throw new RpcError(-32004, 'Stale buffer version');
-      if (this.changes.layout.pins.size)
+      const incremental =
+        !!refresh &&
+        params.incremental === true &&
+        view === this.changes.origin?.view;
+      if (!incremental && this.changes.layout.pins.size)
         throw new RpcError(
           -32005,
           'Save your layout and unpin the current nodes before replacing the diagram',
         );
       if (
         this.editor.dirty() &&
-        !(refresh && active.snapshot === JSON.stringify(this.editor.snapshot()))
+        !(
+          refresh &&
+          (incremental
+            ? active.semantic === this.withoutGeometry()
+            : active.snapshot === JSON.stringify(this.editor.snapshot()))
+        )
       )
         throw new RpcError(
           -32005,
           'Save the current diagram before replacing it',
         );
-      await this.documents.openBuffer(text, view);
+      await this.documents.openBuffer(text, view, incremental);
       const id = crypto.randomUUID();
       this.preview = {
         id,
         generation: this.changes.generation,
+        semantic: this.withoutGeometry(),
         snapshot: JSON.stringify(this.editor.snapshot()),
         version,
       };
@@ -113,6 +143,7 @@ export class EditorRpc {
         version,
         title: this.editor.title(),
         sentences: this.changes.origin?.sentences.length,
+        lines: this.changes.origin?.sentences.map((s) => s.line),
       };
     }
     if (!active || params.document !== active.id)

@@ -22,6 +22,8 @@
 - [ ] Connect Neovim to the shared LSP for Markdown and Org. Reuse the language server in VS Code.
 - [x] Add [opt-in local JSON-RPC and Neovim commands](RPC.md) for YAML buffer import, selection, replay and layout.
 - [ ] Expose the same operations through MCP with explicit document access.
-- [ ] Explore two-way selection and editing with protection against conflicting edits.
+- [x] Synchronize the Neovim cursor and editor arrow selection during live preview.
+- [x] Preserve matched positions, pins and routes during incremental live refresh.
+- [ ] Return semantic edits to the source with protection against conflicting edits.
 
 ESDM language server development belongs in ESDM-LinkML. No separate MCP client is planned.

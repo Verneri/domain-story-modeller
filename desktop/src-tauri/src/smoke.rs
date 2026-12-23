@@ -10,7 +10,7 @@ pub fn run(builder: WebviewWindowBuilder<'_, Wry, App>) -> tauri::Result<()> {
         30
     };
     let script = if rpc {
-        String::new()
+        include_str!("../../nvim/editor-smoke.js").to_owned()
     } else if let Some(path) = yaml {
         let bytes = std::fs::read(path).expect("read ESDM smoke fixture");
         format!(
