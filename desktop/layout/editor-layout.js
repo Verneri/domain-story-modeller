@@ -1,3 +1,4 @@
+import { updateIndex } from "./identity.mjs";
 import { arrange, capture, restore } from "./sidecar.mjs";
 
 const stacks = new WeakSet();
@@ -56,7 +57,13 @@ export class EditorLayout {
   }
 
   async run(action, modeler, objects, invoke, filename, unchanged) {
-    const data = capture(objects, this.pins);
+    const index =
+      this.identity && ["saveLayout", "loadLayout"].includes(action)
+        ? await updateIndex(this.identity, objects)
+        : undefined;
+    // Unexported graphical additions have no ESDM source trace yet.
+    const complete = index && index.elements.length === objects.length;
+    const data = capture(objects, this.pins, complete ? index : undefined);
     if (action === "pin" || action === "unpin") {
       const selection = new Set(
         modeler
@@ -82,19 +89,23 @@ export class EditorLayout {
         name: filename,
         contents: JSON.stringify(data, null, 2),
       });
-      return saved ? "Layout saved" : "";
+      if (!saved) return "";
+      return index && !complete
+        ? "Layout saved using EGN IDs. Reimport the edited YAML for persistent view identities."
+        : "Layout saved";
     }
     let plan;
     if (action === "loadLayout") {
       const text = await invoke("open_layout");
       if (text == null) return "";
-      plan = await restore(objects, JSON.parse(text));
+      plan = await restore(objects, JSON.parse(text), index);
     } else {
       plan = await arrange(objects, this.pins);
     }
     if (!unchanged()) throw Error("Story changed during layout. Try again.");
     apply(modeler, plan);
     this.mark(modeler, plan.pins);
+    if (plan.identity) this.identity = plan.identity;
     return "Layout applied. Pinned nodes: " + plan.pins.size;
   }
 }

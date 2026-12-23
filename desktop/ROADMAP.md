@@ -15,7 +15,8 @@
 - [x] Export actor, work object, arrow and sentence additions and deletions when the sentence is unambiguous. Test structural round trips in both views.
 - [ ] Integrate ESDM validation, explicit sentence selection for ambiguous arrows and cross-revision identity.
 - [x] Test [separate layout files and pinned nodes](README.md#layout-menu-on-the-experiment-branch) in the Tauri experiment. Place new nodes around saved positions on load.
-- [ ] Evaluate layout file identity across views and revisions, including partially matching IDs.
+- [x] Persist view UUIDs for sentences, nodes and arrows in version 2 layouts. Test renames, reordering and ambiguous pins.
+- [ ] Resolve ambiguous external renames explicitly and coordinate identities across views.
 - [ ] Agree on a shared story graph and conversion fixtures with ESDM-LinkML. See [the proposed engine and client design](SHARED-MODEL.md).
 - [x] Use the external ESDM-LinkML dst-preview CLI and source map for standalone DST buffers.
 - [x] Preview Markdown and Org DST blocks through the shared CLI with live refresh and source navigation.

@@ -1,3 +1,4 @@
+import { reconcile, updateIndex } from "./identity.mjs";
 import { fullLayout, place } from "./layout.mjs";
 
 const point = (p) =>
@@ -14,7 +15,7 @@ function route(points) {
   );
 }
 
-export function capture(objects, pins) {
+export function capture(objects, pins, identity) {
   const nodes = [],
     edges = [];
   for (const o of objects) {
@@ -32,10 +33,82 @@ export function capture(objects, pins) {
     }
   }
   if (!nodes.length) throw Error("Open a story first");
+  if (identity) {
+    const ids = new Set(identity.elements.map((e) => e.id));
+    if (objects.some((o) => !ids.has(o.id)))
+      throw Error(
+        "New elements have no source identity. Save as EGN or reimport the exported YAML first.",
+      );
+    return { schemaVersion: 2, nodes, edges, identity };
+  }
   return { schemaVersion: 1, nodes, edges };
 }
 
-export async function restore(objects, data) {
+export async function restore(objects, data, identity) {
+  if (data?.schemaVersion === 2) {
+    // A standalone EGN has no sentence trace. Only accept the exact saved
+    // projection, including its endpoint IDs and label fingerprints.
+    if (!identity) {
+      if (!data.identity) throw Error("Missing layout identity");
+      const exact = await updateIndex(data.identity, objects);
+      if (
+        exact.elements.length !== objects.length ||
+        JSON.stringify(exact.elements) !==
+          JSON.stringify(data.identity.elements)
+      )
+        throw Error("Import the matching ESDM view or the original EGN first");
+      identity = exact;
+    }
+    const { index, links } = reconcile(data.identity, identity);
+    if (!Array.isArray(data.nodes) || !Array.isArray(data.edges))
+      throw Error("Invalid layout");
+    const records = new Map(data.identity.elements.map((e) => [e.id, e]));
+    const nodes = [],
+      edges = [],
+      seen = new Set();
+    for (const n of data.nodes) {
+      if (!n || seen.has(n.id)) throw Error("Invalid or duplicate layout ID");
+      const item = records.get(n.id);
+      if (
+        !item ||
+        item.kind === "edge" ||
+        typeof n.pinned !== "boolean" ||
+        !point(n)
+      )
+        throw Error("Invalid layout node");
+      seen.add(n.id);
+      const id = links.get(n.id);
+      if (!id && n.pinned)
+        throw Error("Cannot match a pinned node in this layout");
+      if (id) nodes.push({ ...n, id });
+    }
+    for (const e of data.edges) {
+      if (!e || seen.has(e.id)) throw Error("Invalid or duplicate layout ID");
+      const item = records.get(e.id);
+      if (
+        item?.kind !== "edge" ||
+        item.from !== e.source ||
+        item.to !== e.target
+      )
+        throw Error("Invalid layout edge");
+      seen.add(e.id);
+      const id = links.get(e.id);
+      if (id)
+        edges.push({
+          ...e,
+          id,
+          source: links.get(e.source),
+          target: links.get(e.target),
+        });
+    }
+    if (
+      seen.size !== data.identity.elements.length ||
+      data.identity.elements.some((e) => !seen.has(e.id))
+    )
+      throw Error("Layout identity mismatch");
+    const plan = await restore(objects, { schemaVersion: 1, nodes, edges });
+    return { ...plan, identity: index };
+  }
   if (
     data?.schemaVersion !== 1 ||
     !Array.isArray(data.nodes) ||

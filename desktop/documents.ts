@@ -227,16 +227,14 @@ export class Documents {
     const previous =
       incremental && this.changes.origin
         ? {
+            identity: this.changes.layout.identity,
             source: this.changes.origin.source,
             objects: JSON.parse(before).domainStory.businessObjects,
             pins: this.changes.layout.pins,
           }
         : undefined;
-    const { contents, trace, sentences, source, pins } = await importEsdm(
-      text,
-      action,
-      previous,
-    );
+    const { contents, trace, sentences, source, pins, identity } =
+      await importEsdm(text, action, previous);
     if (
       generation !== this.changes.generation ||
       before !== this.serialize() ||
@@ -248,6 +246,7 @@ export class Documents {
       filename.replace(/\.esdm\.yaml$/, '.egn'),
       true,
     );
+    this.changes.layout.identity = identity;
     this.changes.layout.mark(this.modeler.getModeler(), pins);
     this.changes.origin = {
       source,

@@ -221,13 +221,19 @@ export class EditorRpc {
     if (method === 'story.inspect') {
       const objects = this.editor.snapshot().domainStory.businessObjects;
       const origin = this.changes.origin;
+      const identity = this.changes.layout.identity;
+      const ids = new Map(identity?.elements.map((e) => [e.id, e.uuid]));
       return {
         ...status(),
         view: origin?.view,
-        sentences: origin?.sentences,
+        sentences: origin?.sentences.map((s, i) => ({
+          ...s,
+          uuid: identity?.sentences[i]?.uuid,
+        })),
         pins: [...this.changes.layout.pins],
         elements: objects.map((object) => ({
           ...object,
+          uuid: ids.get(object.id),
           references: origin?.trace.get(object.id) ?? [],
         })),
       };

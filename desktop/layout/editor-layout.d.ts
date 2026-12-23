@@ -1,6 +1,11 @@
 import type { Invoke } from '../documents';
 
+export interface IdentityIndex {
+  elements: { id: string; uuid: string }[];
+  sentences: { uuid: string }[];
+}
 export class EditorLayout {
+  identity?: IdentityIndex;
   readonly pins: Set<string>;
   mark(modeler: unknown, pins: Set<string>): void;
   run(
@@ -16,9 +21,15 @@ export class EditorLayout {
 export function importEsdm(
   text: string,
   view: 'shared' | 'occurrences',
-  previous?: { source: unknown; objects: unknown[]; pins: Set<string> },
+  previous?: {
+    identity?: IdentityIndex;
+    source: unknown;
+    objects: unknown[];
+    pins: Set<string>;
+  },
 ): Promise<{
   pins: Set<string>;
+  identity: IdentityIndex;
   source: unknown;
   sentences: { number: number; line: number }[];
   trace: Map<string, { path: string; line: number }[]>;

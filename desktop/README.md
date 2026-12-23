@@ -25,7 +25,7 @@ Choose **File → Import ESDM YAML → Sentence Occurrences…** and select a si
 
 Select a node or arrow and choose **File → Show ESDM Source Location…** for the original YAML line numbers and paths. These refer to the imported snapshot, even after graphical edits. Opening another document clears this information.
 
-Use **Layout → Load Layout…** to restore a layout previously saved from the same YAML view. Each view has its own IDs. Changing the domain, story name, sentence order or names can break correspondence. Layouts from the earlier fixture-specific EGN generator use different IDs.
+Use **Layout → Load Layout…** to restore a layout previously saved from the same YAML view. Each view has its own UUIDs. Keep the domain, story name and view unchanged. The version 2 layout can track reordered sentences and renames made in the editor. Layouts from the earlier fixture-specific EGN generator use different IDs.
 
 **Save** asks for a new EGN destination on first save. It cannot write to YAML. The editor uses generic Person and Document icons. Groups, annotations and other source-only metadata remain in the original YAML and in the in-memory source snapshot. They are not represented in the EGN copy. The importer checks projection inputs, not the entire ESDM schema. Multi-document files and YAML aliases are unsupported.
 
@@ -43,16 +43,18 @@ After importing YAML, use **File → Export ESDM YAML Copy…** and choose a new
 - Changes to story properties, existing activity numbers or element types still block export. Use EGN to keep those edits.
 - Visual edits stay in EGN or a separate layout file. YAML export leaves the EGN dirty flag alone.
 
-Without semantic edits the copy preserves the input text. After edits the YAML library may reformat the document. The exporter reparses it and checks the resulting structure against the intended edits. This check covers the supported projection and does not run the official ESDM linter. Renaming nodes can invalidate layout IDs on reimport.
+Without semantic edits the copy preserves the input text. After edits the YAML library may reformat the document. The exporter reparses it and checks the resulting structure against the intended edits. This check covers the supported projection and does not run the official ESDM linter. After renaming in the editor, save the layout again alongside the edited YAML before closing the drawing.
 
 ## Layout menu on the experiment branch
 
 1. Select one or more actors or work objects. Choose **Layout → Pin Selected Nodes**. A dashed teal outline marks each pinned node. Dragging a pinned node manually changes its anchor.
 2. Choose **Arrange Unpinned Nodes**. With pins, existing pinned coordinates stay fixed and the editor adjusts affected connections. With no pins, ELK computes all positions and routes. Undo reverses the geometry in one step.
 3. Choose **Save Layout As…** to write positions, routes and pins to a separate file ending in `.layout.json`. Save the story separately with ⌘S. Pins are session state until exported. Closing or replacing a document clears them without a prompt.
-4. Open the corresponding EGN and choose **Load Layout…**. Matching IDs regain their stored positions and pins. The editor places additional nodes around them and ignores deleted ones. Use **Unpin Selected Nodes** to release anchors.
+4. Reimport the edited YAML in the same view or open the corresponding EGN and choose **Load Layout…**. Matching nodes regain their stored positions and pins. The editor places additional nodes around them. Version 2 refuses to move anything if a pin cannot be matched. Use **Unpin Selected Nodes** to release anchors.
 
-Only use a layout with its own view and stable IDs. Matching IDs and node types cannot prove two stories are related. The file contains no story text. Loading replaces the pin selection. Undo affects geometry only. Groups and annotations are unsupported.
+YAML-backed drawings save [version 2 layouts](layout/README.md#view-identities) with UUIDs for sentences, nodes and arrows. Fresh YAML imports get new UUIDs until you load the matching layout. An external rename without an editor trace may break a match. Keep the YAML and layout together. The layout includes the story and domain names, element IDs and comparison fingerprints. Treat it as project data.
+
+Existing version 1 layouts and plain EGN drawings use exact EGN IDs. New graphical additions without source references also use version 1 until exported and reimported. Matching IDs and node types cannot prove two stories are related. Loading replaces the pin selection. Undo affects geometry only. Groups and annotations are unsupported.
 
 ## Setup
 

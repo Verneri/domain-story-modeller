@@ -85,6 +85,19 @@ do
   assert(vim.wait(10000, function() return vim.b.dst_story.document ~= doc end))
   doc = vim.b.dst_story.document
   wait_for_name('librarian')
+  local function identities()
+    local snapshot = request('story.inspect', {document=doc})
+    local ids = {}
+    for _, o in ipairs(snapshot.elements) do
+      assert(type(o.uuid) == 'string' and not ids[o.uuid])
+      ids[o.uuid] = o.name
+    end
+    for _, sentence in ipairs(snapshot.sentences) do
+      assert(type(sentence.uuid) == 'string' and not ids[sentence.uuid])
+      ids[sentence.uuid] = sentence.number
+    end
+    return ids
+  end
   request('story.review', {document=doc,text='wrong source'}, -32004)
   open_review()
   vim.cmd('DstReject')
@@ -101,6 +114,7 @@ do
   open_review()
   request('story.select', {document=doc,index=1})
   wait_for_name('checks')
+  local edited_ids = identities()
   vim.cmd('DstApply')
   assert(vim.wait(4000, function() return conflict ~= nil end), 'missing diagram conflict')
   assert(conflict:find('Diagram changed') and source() == original, conflict)
@@ -118,6 +132,7 @@ do
   vim.cmd('DstApply')
   assert(vim.wait(10000, function() return not reviewing() and vim.b.dst_story.document ~= doc end), 'accepted refresh')
   doc = vim.b.dst_story.document
+  assert(vim.deep_equal(identities(), edited_ids), 'UUIDs must survive accepted rename and label edit')
   local _, count = source():gsub('librarian', '')
   assert(count == 3 and not source():find('clerk') and source():find('checks') and vim.bo.modified)
   local unchanged = request('story.review', {document=doc,text=source() .. '\n'})

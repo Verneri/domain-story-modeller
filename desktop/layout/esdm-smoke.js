@@ -104,12 +104,23 @@ function esdmSmoke(bytes) {
               editor.dirty(),
             "edited YAML copy",
           );
+          select(actor.id);
+          await documents.run("pin", invoke);
+          const actorX = registry.get(actor.id).x;
+          await documents.run("saveLayout", invoke);
           await documents.run(view, (cmd) =>
             cmd === "confirm_changes"
               ? "discard"
               : ["edited.esdm.yaml", exported],
           );
+          await documents.run("loadLayout", invoke);
           const edited = snapshot();
+          const renamed = edited.find((o) => o.name === "sales-agent");
+          check(
+            renamed.x === actorX &&
+              window.egon.get("canvas").hasMarker(renamed.id, "desktop-pin"),
+            "restored renamed actor pin",
+          );
           const byId = new Map(edited.map((o) => [o.id, o]));
           check(
             byId.get(byId.get(continuation.id).target).name === "buyer",

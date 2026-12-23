@@ -78,6 +78,14 @@ The [debug WebView test](editor-smoke.js) imports both copies, moves one node 40
 
 Loading anchors every matching node, including unpinned ones. Only pinned nodes stay fixed on a subsequent Arrange command. Previously saved routes apply only when the edge ID and both endpoint IDs match and both endpoint positions are available. The editor repairs other affected connections. When pins constrain placement, the editor uses its normal connection adjustment, so orthogonal obstacle avoidance is not guaranteed. Without pins ELK supplies the complete routes.
 
+## View identities
+
+[identity.mjs](identity.mjs) creates random UUIDs for an imported view’s sentences, nodes and arrows. EGN IDs still identify the objects in the current drawing. The version 2 layout stores a view-scoped identity index alongside version 1 geometry. Loading an exact EGN copy checks its IDs, endpoint links and fingerprints. Reopening YAML requires the original domain, story name and projection. No UUIDs are written to ESDM YAML.
+
+During incremental refresh and layout restore, the matcher first honors known UUIDs. For new imports, it compares directed endpoint roles and name fingerprints, edge label fingerprints and sequence numbers. It accepts unique matches on both sides, including unchanged edges after renumbering. A sequence number alone never establishes correspondence. Occurrence nodes stay scoped to their matched sentence. An unmatched pin blocks the operation. Unmatched unpinned elements receive fresh identities. A saved layout can carry names indirectly through EGN IDs. The fingerprints are comparison aids, not anonymization.
+
+An editor rename retains the original EGN ID during editing. Save Layout As after the rename or apply it through Neovim review so the index can use the updated names. Independent text edits, indistinguishable parallel sentences and replacement stories with the same names remain ambiguous. This is a DSM view index, separate from any future cross-project semantic identity service.
+
 ## Direct YAML import tests
 
 The experimental [import adapter](esdm.mjs) reads one YAML snapshot without the legacy EGN file or its mapping table. It retains sequence numbers as story data. Sentence and edge indexes in this snapshot distinguish parallel sentences and edges. A node trace contains declaration and reference locations. The source model retains missing labels even when the editor displays empty text.

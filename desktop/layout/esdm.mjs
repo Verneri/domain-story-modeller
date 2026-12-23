@@ -1,3 +1,4 @@
+import { identityIndex, reconcile, updateIndex } from "./identity.mjs";
 import { planStructure, applyStructure } from "./structure.mjs";
 import { parseDocument, LineCounter } from "yaml";
 import { refreshLayout } from "./refresh.mjs";
@@ -136,13 +137,36 @@ export function project(text, view) {
 
 export async function importStory(text, view, previous) {
   const { source, trace, story, sentences } = project(text, view);
-  const plan = await refreshLayout(story.businessObjects, source, previous);
+  let identity = await identityIndex(
+    source,
+    view,
+    trace,
+    story.businessObjects,
+  );
+  let links;
+  if (previous) {
+    const old = previous.identity
+      ? await updateIndex(previous.identity, previous.objects)
+      : await identityIndex(
+          previous.source,
+          view,
+          project(JSON.stringify(previous.source), view).trace,
+          previous.objects,
+        );
+    if (old.scope === identity.scope) {
+      const match = reconcile(old, identity);
+      identity = match.index;
+      links = match.links;
+    } else links = new Map();
+  }
+  const plan = await refreshLayout(story.businessObjects, previous, links);
   story.businessObjects = plan.objects;
   return {
     source,
     trace,
     sentences,
     pins: plan.pins,
+    identity,
     contents: JSON.stringify({ domainStory: story }),
   };
 }

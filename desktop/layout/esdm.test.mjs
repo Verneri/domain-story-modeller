@@ -479,3 +479,174 @@ if (process.env.DSM_ESDM_EXPERIMENT_013) {
     }
   });
 }
+
+test("view UUIDs survive reviewed renames, reorder, renumber and a saved layout", async () => {
+  const view = "occurrences";
+  const first = await importStory(yaml, view);
+  const objects = JSON.parse(first.contents).domainStory.businessObjects;
+  const actor = objects.find((o) => o.name === "seller");
+  const order = objects.find((o) => o.id.endsWith("_workObject_1_order"));
+  const edge = objects.find((o) => o.id.endsWith("_1_0"));
+  const uuid = (index, id) => index.elements.find((e) => e.id === id).uuid;
+  const actorUid = uuid(first.identity, actor.id),
+    orderUid = uuid(first.identity, order.id),
+    edgeUid = uuid(first.identity, edge.id);
+  const pins = new Set([actor.id, order.id]);
+  actor.x = 151;
+  order.x = 799;
+  actor.name = "vendor";
+  order.name = "request";
+  const edited = exportStory(
+    {
+      text: yaml,
+      view,
+      trace: first.trace,
+      baseline: JSON.parse(first.contents).domainStory,
+    },
+    { ...JSON.parse(first.contents).domainStory, businessObjects: objects },
+  );
+  const second = await importStory(edited, view, {
+    identity: first.identity,
+    objects,
+    pins,
+  });
+  const live = JSON.parse(second.contents).domainStory.businessObjects;
+  const changed = live.find((o) => o.name === "request");
+  assert.equal(uuid(second.identity, changed.id), orderUid);
+  assert.equal(changed.x, 799);
+  assert(second.pins.has(changed.id));
+  const saved = JSON.parse(
+    JSON.stringify(capture(live, second.pins, second.identity)),
+  );
+  assert.equal(saved.schemaVersion, 2);
+  assert.deepEqual((await restore(live, saved)).pins, second.pins);
+  await assert.rejects(restore(objects, saved), /matching ESDM/);
+  assert(!JSON.stringify(saved).includes("prepares"));
+  const source = structuredClone(second.source);
+  source.sentences.reverse();
+  source.sentences[0].sequenceNumber = 1;
+  const next = await importStory(JSON.stringify(source), view);
+  const fresh = JSON.parse(next.contents).domainStory.businessObjects;
+  const plan = await restore(fresh, saved, next.identity);
+  const vendor = fresh.find((o) => o.name === "vendor"),
+    request = fresh.find((o) => o.name === "request");
+  const shifted = fresh.find((o) => o.id.endsWith("_0_0"));
+  assert.equal(uuid(plan.identity, vendor.id), actorUid);
+  assert.equal(uuid(plan.identity, request.id), orderUid);
+  assert.equal(uuid(plan.identity, shifted.id), edgeUid);
+  assert.equal(
+    plan.identity.sentences[0].uuid,
+    first.identity.sentences[1].uuid,
+  );
+  assert.deepEqual(plan.pins, new Set([vendor.id, request.id]));
+  assert.equal(plan.positions.get(vendor.id).x, 151);
+  assert.equal(plan.positions.get(request.id).x, 799);
+  assert.deepEqual(plan.routes.get(shifted.id), edge.waypoints);
+  assert(!edited.includes(actorUid));
+  await assert.rejects(
+    restore(fresh, saved, (await importStory(edited, "shared")).identity),
+    /matching story/,
+  );
+  saved.identity.elements[0].uuid = saved.identity.elements[1].uuid;
+  await assert.rejects(restore(fresh, saved, next.identity), /duplicate/);
+});
+
+test("a replacement or an ambiguous duplicate cannot inherit an occurrence pin", async () => {
+  const draft = project(yaml, "occurrences").source;
+  draft.sentences.shift();
+  const first = await importStory(JSON.stringify(draft), "occurrences");
+  const objects = JSON.parse(first.contents).domainStory.businessObjects;
+  const pins = new Set([objects.find((o) => o.name === "order").id]);
+  const saved = capture(objects, pins, first.identity);
+  for (const replacement of [
+    {
+      ...draft,
+      sentences: [
+        {
+          sequenceNumber: 7,
+          edges: [
+            {
+              from: { actor: "buyer" },
+              to: { workObject: "order" },
+              label: "rejects",
+            },
+          ],
+        },
+      ],
+    },
+    { ...draft, sentences: [draft.sentences[0], draft.sentences[0]] },
+  ]) {
+    const text = JSON.stringify(replacement);
+    await assert.rejects(
+      importStory(text, "occurrences", {
+        identity: first.identity,
+        objects,
+        pins,
+      }),
+      /pinned node/,
+    );
+    const clean = await importStory(text, "occurrences");
+    await assert.rejects(
+      restore(
+        JSON.parse(clean.contents).domainStory.businessObjects,
+        saved,
+        clean.identity,
+      ),
+      /pinned node/,
+    );
+  }
+});
+
+if (process.env.DSM_ESDM_EXPERIMENT_013) {
+  test("reverse all 47 sentences and retain both projections' UUIDs, pins and 90 routes", async () => {
+    const { readFileSync } = await import("node:fs");
+    const text = readFileSync(
+      process.env.DSM_ESDM_EXPERIMENT_013 +
+        "/supplier-led-project-initiative.esdm.yaml",
+      "utf8",
+    );
+    for (const view of ["shared", "occurrences"]) {
+      const before = await importStory(text, view);
+      const objects = JSON.parse(before.contents).domainStory.businessObjects;
+      const source = structuredClone(before.source);
+      source.sentences.reverse();
+      const pins = new Set(objects.filter((o) => !o.source).map((o) => o.id));
+      const result = await importStory(JSON.stringify(source), view, {
+        identity: before.identity,
+        objects,
+        pins,
+      });
+      assert.equal(result.identity.sentences.length, 47);
+      assert.deepEqual(
+        result.identity.sentences,
+        before.identity.sentences.toReversed(),
+      );
+      assert.equal(result.pins.size, view === "shared" ? 41 : 69);
+      const all = new Map(result.identity.elements.map((e) => [e.uuid, e]));
+      const target = new Map(
+        JSON.parse(result.contents).domainStory.businessObjects.map((o) => [
+          o.id,
+          o,
+        ]),
+      );
+      const prior = new Map(objects.map((o) => [o.id, o]));
+      let routes = 0;
+      for (const item of before.identity.elements) {
+        const match = all.get(item.uuid);
+        assert(match);
+        if (item.sentence !== undefined)
+          assert.equal(match.sentence, 46 - item.sentence);
+        const next = target.get(match.id);
+        const old = prior.get(item.id);
+        if (old.source) {
+          assert.deepEqual(next.waypoints, old.waypoints);
+          routes++;
+        } else {
+          assert(result.pins.has(next.id));
+          assert.deepEqual([next.x, next.y], [old.x, old.y]);
+        }
+      }
+      assert.equal(routes, 90);
+    }
+  });
+}

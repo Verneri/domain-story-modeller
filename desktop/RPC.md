@@ -37,7 +37,7 @@ Review uses the [existing ESDM exporter](README.md#export-an-edited-esdm-copy). 
 
 The editor checks the exact original YAML and the active preview handle. Neovim checks the buffer version and contents again before applying. A changed diagram, a replaced handle or another review invalidates approval. There is no automatic conflict merge. If both sides changed, keep the buffer and use **File → Export ESDM YAML Copy…** for a separate comparison.
 
-After acceptance the plugin normally refreshes the preview using the reviewed YAML. Node renames may change layout identities. Save important layouts separately. If a custom color, icon change, new element or attached EGN prevents safe reimport, the diff warns that the editor will stay unchanged and preview stops after applying. A failure during refresh leaves the reviewed YAML in memory. The two processes do not commit atomically.
+After acceptance the plugin normally refreshes the preview using the reviewed YAML. Reviewed renames carry forward matched view UUIDs. Save important layouts separately. If a custom color, icon change, new element or attached EGN prevents safe reimport, the diff warns that the editor will stay unchanged and preview stops after applying. A failure during refresh leaves the reviewed YAML in memory. The two processes do not commit atomically.
 
 ## Live preview
 
@@ -49,7 +49,7 @@ During `:DstPreview`, move the cursor to a sentence in Normal mode to highlight 
 
 After the initial layout, live refresh keeps matched node coordinates, pins and routes with matching endpoints. New nodes use available space near their neighbors. New connections use straight segments and can cross other elements. Use `:DstLayout` for a fresh arrangement. Save Layout As still stores a separate layout file.
 
-Matching is local to this projection. Actor and shared object names form part of the node IDs. For sentence-local objects, the editor compares sentence content, endpoints, and sequence numbers to track insertions. These are heuristics without persistent identities. Renaming a story or switching views can invalidate all matches. An unmatched pin blocks the update. Undo the text change or unpin the node and edit again. Semantic edits in a dirty diagram block replacement.
+Matching is local to this projection. The editor tracks [view UUIDs](layout/README.md#view-identities) during incremental refresh and in saved version 2 layouts. Fresh external text has no UUIDs. Reconciliation uses unique structural matches and never relies solely on sequence numbers. Renaming a story or switching views can invalidate all matches. An unmatched pin blocks the update. Undo the text change or unpin the node and edit again. Semantic edits in a dirty diagram block replacement.
 
 ## Optional DST input
 
@@ -75,7 +75,7 @@ Send one UTF-8 JSON-RPC 2.0 request terminated by a newline per connection. Read
 | story.open | text, nonnegative integer version, optional view (occurrences or shared), previous document for refresh, optional incremental boolean and review ID | new opaque document handle, version, title, sentence count and source lines |
 | story.review | document, original text | proposed YAML text, review ID and refresh flag |
 | story.checkReview | document, review | verify the diagram still matches the proposal |
-| story.inspect | document | status, view, sentence positions, pins and diagram elements with source references |
+| story.inspect | document | status, view, sentence positions, pins and diagram elements with source references and view UUIDs |
 | story.select | document, index | source index, sequence number, line, highlighted IDs |
 | story.replay | document, index | same result in sequence order with ties in source order |
 | story.layout | document | document handle |
