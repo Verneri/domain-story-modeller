@@ -1,6 +1,6 @@
 # Upstream integration
 
-The fork tracks WPS/egon.io through the upstream remote. The only fork additions are AGENTS.md and desktop/. There are no edits to upstream files.
+The fork tracks WPS/egon.io through the upstream remote. Fork additions live in AGENTS.md and desktop/. The only upstream edit is an opt-in desktop build configuration in angular.json. It selects a desktop entry point, TypeScript project and output directory. Default web builds remain unchanged.
 
 ## Sync
 
@@ -18,11 +18,11 @@ npm --prefix desktop run verify
 git diff --stat main...HEAD -- . ':(exclude)desktop/**' ':(exclude)AGENTS.md'
 ```
 
-Check any changes reported by the last command. Confirm the bundled application still opens and edits a diagram. Once verified, fast-forward tauri to the tested sync branch. Keep desktop commits out of main.
+Expect only angular.json. Check any other changes reported by the last command. Confirm the bundled application still opens and edits a diagram. Once verified, fast-forward tauri to the tested sync branch. Keep desktop commits out of main.
 
 ## Integration points
 
-- The development hook uses the root start script on localhost port 4200.
-- The production hook uses build-prod. The Angular browser builder writes index.html directly to dist_build/egon. Update frontendDist if that changes.
+- The development hook uses the root start script on localhost port 4200 with the egon:build:desktop target.
+- The packaging hook combines production,desktop and expects desktop/dist/index.html. Keep the desktop configuration last so it overrides the output path.
 - The editor relies on HTML drag events. Keep the Tauri window's native drag/drop interception disabled.
 - Local checks call upstream's format:check, archlint and test scripts. Recheck these after dependency or build tooling changes.

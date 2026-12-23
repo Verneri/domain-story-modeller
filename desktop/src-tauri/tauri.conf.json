@@ -4,10 +4,10 @@
   "version": "0.1.0",
   "identifier": "io.github.verneri.domain-story-modeller",
   "build": {
-    "frontendDist": "../../dist_build/egon",
+    "frontendDist": "../dist",
     "devUrl": "http://localhost:4200",
-    "beforeDevCommand": "npm --prefix .. start",
-    "beforeBuildCommand": "npm --prefix .. run build-prod"
+    "beforeDevCommand": "npm --prefix .. start -- --build-target egon:build:desktop",
+    "beforeBuildCommand": "npm --prefix .. run build -- --configuration production,desktop"
   },
   "app": {
     "windows": [
@@ -17,7 +17,8 @@
         "height": 840,
         "dragDropEnabled": false,
         "resizable": true,
-        "fullscreen": false
+        "fullscreen": false,
+        "create": false
       }
     ],
     "security": {

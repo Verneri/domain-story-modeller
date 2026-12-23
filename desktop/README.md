@@ -22,10 +22,13 @@ Run these commands from desktop/.
 | --- | --- |
 | `npm run check` | Angular formatting and architecture checks, Rust formatting and Clippy |
 | `npm test` | Angular tests once in headless Chrome and Rust tests |
-| `npm run verify` | Both checks followed by a production Angular build packaged in a debug macOS app |
+| `npm run verify` | Both checks followed by a production Angular build packaged in a debug macOS app and the native smoke test |
+| `npm run smoke` | Rerun the previously built debug binary with its embedded tests |
 | `npm run build -- --bundles app` | Release macOS app without a disk image |
 
 The first run downloads Rust dependencies. Karma uses port 9876. No GitHub Actions runner or Docker daemon is required.
+
+The debug smoke test runs the embedded app in a hidden private WebView with a 30-second timeout. It drops a synthetic File containing the upstream EGN fixture, checks diagram rendering, snapshots and reimport, exercises rename and undo/redo, and reloads the autosaved draft. It checks the browser beforeunload handler separately from native window closing. The Rust test runner is excluded from release builds.
 
 After verification, stop any development server and launch the bundle from desktop/.
 
