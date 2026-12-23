@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="fi">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Projektin kulku · Näkymävertailu</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f5f7;
+      color: #182e40;
+      font:
+        15px/1.45 system-ui,
+        sans-serif;
+    }
+    main {
+      max-width: 1800px;
+      margin: auto;
+      padding: 22px 3vw;
+    }
+    header,
+    nav,
+    .row,
+    .tools,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header,
+    footer,
+    .row {
+      justify-content: space-between;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(22px, 2.1vw, 32px);
+      letter-spacing: -0.04em;
+    }
+    h2 {
+      font-size: 18px;
+    }
+    small,
+    .muted,
+    footer {
+      font-size: 13px;
+      color: #516679;
+    }
+    small {
+      font-weight: 650;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+    }
+    button,
+    select {
+      background: white;
+      border: 1px solid #c9d4db;
+      color: inherit;
+      font: inherit;
+      font-weight: 550;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover {
+      background: #edf4f9;
+    }
+    button[aria-pressed="true"] {
+      color: white;
+      background: #19394f;
+      border-color: #19394f;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    section,
+    article {
+      border: 1px solid #d5dfe6;
+      background: white;
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    section {
+      margin: 16px 0;
+      padding: 14px 18px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 18px;
+      align-items: center;
+    }
+    #lines {
+      font-size: 16px;
+      display: grid;
+      gap: 4px;
+    }
+    #lines strong {
+      color: #102f45;
+    }
+    #lines span {
+      color: #567287;
+      margin: 0 6px;
+    }
+    #lines .diff {
+      font-size: 14px;
+      color: #984b0a;
+    }
+    .panels {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    article {
+      --ink: #086e65;
+      --pale: #daf6ee;
+      border-top: 4px solid var(--ink);
+    }
+    article + article {
+      --ink: #5542b1;
+      --pale: #edeaff;
+    }
+    article .row {
+      padding: 12px 16px;
+    }
+    h2 {
+      color: var(--ink);
+    }
+    .tools button {
+      padding: 4px 10px;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      height: clamp(335px, 51vh, 800px);
+      background:
+        radial-gradient(#dbe3eb 0.8px, transparent 1px) 0 0/18px 18px,
+        #fafcfd;
+      border-block: 1px solid #e0e7eb;
+      touch-action: none;
+      cursor: grab;
+    }
+    svg:active {
+      cursor: grabbing;
+    }
+    path {
+      fill: none;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+    .distant text {
+      display: none;
+    }
+    g.node {
+      cursor: pointer;
+    }
+    g.node:hover .box {
+      stroke: #d57311;
+      stroke-width: 6;
+    }
+    text {
+      font-family: system-ui;
+      fill: #173145;
+      text-anchor: middle;
+      font-weight: 650;
+      font-size: 23px;
+      paint-order: stroke;
+      stroke: #fafcfd;
+      stroke-width: 7;
+      stroke-linejoin: round;
+    }
+    .stats {
+      display: flex;
+      justify-content: space-around;
+      gap: 8px;
+      padding: 12px 8px;
+      text-align: center;
+      font-size: 12px;
+      color: #556c7a;
+    }
+    .stats b {
+      display: block;
+      font-size: 19px;
+      color: #183346;
+    }
+    footer {
+      padding: 12px 0;
+    }
+    #detail {
+      font-size: 14px;
+      padding-top: 6px;
+      color: #465c70;
+    }
+    @media (max-width: 850px) {
+      .panels,
+      section {
+        grid-template-columns: 1fr;
+      }
+      section {
+        gap: 10px;
+      }
+      svg {
+        height: 40vh;
+      }
+      main {
+        padding: 12px;
+      }
+      nav {
+        gap: 5px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <small>Domain Story Modeller · ELK 0.12.2</small>
+        <h1>IT-projekti toimittajan aloitteesta</h1>
+      </div>
+      <nav>
+        <button id="focus" aria-pressed="true">Valittu lause</button
+        ><button id="all" aria-pressed="false">Koko tarina</button
+        ><button id="diffs">Tekstierot (5)</button>
+      </nav>
+    </header>
+    <section>
+      <nav>
+        <button id="back" aria-label="Edellinen lause">←</button
+        ><select id="sentence" aria-label="Lause"></select
+        ><button id="next" aria-label="Seuraava lause">→</button>
+      </nav>
+      <div aria-live="polite">
+        <div id="lines"></div>
+        <p id="detail"></p>
+      </div>
+    </section>
+    <div class="panels"></div>
+    <footer>
+      <span
+        >Ympyrä = toimija · Neliö = työobjekti · Valitse solmu nähdäksesi sen
+        lauseet.</span
+      ><span
+        >Vieritä zoomataksesi, vedä siirtääksesi. Nuolinäppäimet vaihtavat
+        lausetta.</span
+      >
+    </footer>
+    <p class="muted">
+      Luvut koskevat koko tarinaa. Kuvat sovitetaan omiin kehyksiinsä eri
+      mittakaavoissa. Risteyksissä ei lasketa nuolten kosketuksia tai yhteisiä
+      reittejä. Pohjana on ESDM-LinkML:n kokeen 013 revisio 7707abc1.
+    </p>
+  </main>
+  <script type="application/json" id="payload">
+    null
+  </script>
+  <script>
+    const data = JSON.parse(document.getElementById("payload").textContent);
+    const $ = (s) => document.querySelector(s),
+      ns = "http://www.w3.org/2000/svg";
+    function svg(parent, tag, attrs = {}) {
+      const el = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      parent.append(el);
+      return el;
+    }
+    const names = (id) => data.names[data.mapping[id] ?? id];
+    const differs = (l) => (l.label ?? "") !== l.egnLabel;
+    const diffs = data.sentences.flatMap((s, i) =>
+      s.links.some(differs) ? [i] : [],
+    );
+    let index = 42,
+      overview = false;
+    const fmt = (n) => n.toLocaleString("fi-FI");
+    const panels = data.views.map((objects, k) => {
+      const el = document.createElement("article");
+      $(".panels").append(el);
+      const nodes = objects.filter((o) => !o.source),
+        edges = objects.filter((o) => o.source);
+
+      const stats = data.stats[k];
+      el.innerHTML =
+        '<div class="row"><div><h2>' +
+        (k ? "Lausekohtaiset esiintymät" : "Jaetut työobjektit") +
+        '</h2><p class="muted">' +
+        nodes.length +
+        " solmua · " +
+        edges.length +
+        ' nuolta</p></div><div class="tools"><button aria-label="Loitonna">−</button><button aria-label="Lähennä">+</button><button>Sovita</button></div></div><svg role="img"></svg><div class="stats">' +
+        stats
+          .map(
+            (n, i) =>
+              "<div><b>" +
+              fmt(n) +
+              "</b>" +
+              ["risteystä", "mutkaa", "pinta-ala"][i] +
+              "</div>",
+          )
+          .join("") +
+        "</div>";
+      const root = el.querySelector("svg");
+      root.setAttribute("aria-label", el.querySelector("h2").textContent);
+      const ink = getComputedStyle(el).getPropertyValue("--ink").trim();
+      const marker = svg(svg(root, "defs"), "marker", {
+        id: "head" + k,
+        markerWidth: 6,
+        markerHeight: 6,
+        refX: 6,
+        refY: 3,
+        orient: "auto",
+      });
+      svg(marker, "polygon", { points: "0,0 6,3 0,6", fill: ink });
+      const layer = svg(root, "g");
+      const route = (e) =>
+        e.waypoints
+          .map(({ x, y }, i) => (i ? "L" : "M") + x + " " + y)
+          .join(" ");
+      let cx, cy, scale, start;
+      function transform() {
+        layer.classList.toggle("distant", scale <= 0.35);
+        layer.setAttribute(
+          "transform",
+          "translate(" +
+            root.clientWidth / 2 +
+            " " +
+            root.clientHeight / 2 +
+            ") scale(" +
+            scale +
+            ") translate(" +
+            -cx +
+            " " +
+            -cy +
+            ")",
+        );
+      }
+      function zoom(f, x = 0, y = 0) {
+        const prev = scale;
+        scale = Math.min(3, Math.max(0.018, scale * f));
+        cx += x * (1 / prev - 1 / scale);
+        cy += y * (1 / prev - 1 / scale);
+        transform();
+      }
+      function draw() {
+        const selected = new Set(
+          data.sentences[index].links.map((l) => l.ids[k]),
+        );
+        const active = edges.filter((e) => selected.has(e.id));
+        const ids = new Set(active.flatMap((e) => [e.source, e.target]));
+        const points = [
+          ...(overview ? edges : active).flatMap((e) => e.waypoints),
+          ...(overview ? nodes : nodes.filter((n) => ids.has(n.id))).flatMap(
+            (n) => [n, { x: n.x + 80, y: n.y + 80 }],
+          ),
+        ];
+        const range = (a) => {
+          const values = points.map((p) => p[a]);
+          return [Math.min(...values), Math.max(...values)];
+        };
+        const [x, X] = range("x"),
+          [y, Y] = range("y");
+        cx = (x + X) / 2;
+        cy = (y + Y) / 2 + 24;
+        scale = Math.min(
+          1.6,
+          root.clientWidth / (X - x + 350),
+          root.clientHeight / (Y - y + 240),
+        );
+        layer.replaceChildren();
+        for (const e of edges)
+          if (!selected.has(e.id))
+            svg(layer, "path", {
+              d: route(e),
+              stroke: overview ? "#97aabc" : "#dce4ec",
+              "stroke-width": overview ? 8 : 4,
+            });
+        for (const e of active)
+          svg(layer, "path", {
+            d: route(e),
+            class: "highlight",
+            stroke: ink,
+            "stroke-width": overview ? 13 : 6,
+            "marker-end": "url(#head" + k + ")",
+          });
+        for (const n of nodes.toSorted(
+          (a, b) => Number(ids.has(a.id)) - Number(ids.has(b.id)),
+        )) {
+          const on = ids.has(n.id),
+            actor = data.actors.includes(data.mapping[n.id] ?? n.id);
+          const g = svg(layer, "g", {
+            class: on ? "node active" : "node",
+            transform: "translate(" + n.x + " " + n.y + ")",
+            opacity: on || overview ? 1 : 0.32,
+          });
+          svg(g, "title").textContent = names(n.id);
+          svg(g, "rect", {
+            class: "box",
+            width: 80,
+            height: 80,
+            rx: actor ? 40 : 10,
+            fill: on ? "var(--pale)" : "#f2f6f9",
+            stroke: on ? ink : "#94a9bb",
+            "stroke-width": on ? 5 : 3,
+          });
+          svg(g, "path", {
+            d: actor
+              ? "M28 29a12 12 0 1 0 24 0a12 12 0 1 0 -24 0M18 61q0 -18 22 -18t22 18"
+              : "M24 16H47L58 27V64H24ZM47 16V28H58M32 40H50M32 50H46",
+            stroke: on ? ink : "#71899b",
+            "stroke-width": 4,
+          });
+          {
+            const words = names(n.id).split(" "),
+              rows = [""];
+            for (const word of words) {
+              if (rows.at(-1) && rows.at(-1).length + word.length > 19)
+                rows.push("");
+              rows[rows.length - 1] = (rows.at(-1) + " " + word).trim();
+            }
+            rows.forEach(
+              (s, i) =>
+                (svg(g, "text", { x: 40, y: 111 + i * 27 }).textContent = s),
+            );
+          }
+          g.onclick = () => {
+            const related = data.sentences.filter((s) =>
+              s.links.some((l) =>
+                l.ends.some((id) => (k ? id : data.mapping[id]) === n.id),
+              ),
+            );
+            $("#detail").textContent =
+              names(n.id) +
+              " · Lauseet " +
+              related.map((s) => s.number).join(", ");
+          };
+        }
+        transform();
+      }
+      const buttons = el.querySelectorAll("button");
+      buttons[0].onclick = () => zoom(0.75);
+      buttons[1].onclick = () => zoom(1.33);
+      buttons[2].onclick = draw;
+      root.onwheel = (e) => {
+        e.preventDefault();
+        const box = root.getBoundingClientRect();
+        zoom(
+          Math.exp(-e.deltaY * 0.002),
+          e.clientX - box.left - box.width / 2,
+          e.clientY - box.top - box.height / 2,
+        );
+      };
+      root.onpointerdown = (e) => {
+        start = [e.clientX, e.clientY, cx, cy];
+        if (!e.target.closest(".node")) root.setPointerCapture(e.pointerId);
+      };
+      root.onpointermove = (e) => {
+        if (start && e.buttons) {
+          cx = start[2] - (e.clientX - start[0]) / scale;
+          cy = start[3] - (e.clientY - start[1]) / scale;
+          transform();
+        }
+      };
+      root.onpointerup = root.onpointercancel = () => {
+        start = null;
+      };
+      new ResizeObserver(draw).observe(root);
+      return draw;
+    });
+    data.sentences.forEach((s, i) =>
+      $("#sentence").add(
+        new Option("Lause " + s.number + " / " + data.sentences.length, i),
+      ),
+    );
+    function show(i) {
+      index = Math.max(0, Math.min(data.sentences.length - 1, i));
+      const s = data.sentences[index];
+      $("#sentence").value = index;
+      $("#back").disabled = !index;
+      $("#next").disabled = index === data.sentences.length - 1;
+      $("#focus").setAttribute("aria-pressed", !overview);
+      $("#all").setAttribute("aria-pressed", overview);
+      $("#lines").replaceChildren();
+      for (const l of s.links) {
+        const line = document.createElement("p");
+        $("#lines").append(line);
+        for (const [tag, text] of [
+          ["strong", names(l.ends[0])],
+          ["span", l.label ? "→ " + l.label + " →" : "→"],
+          ["strong", names(l.ends[1])],
+        ]) {
+          const part = document.createElement(tag);
+          part.textContent = text;
+          line.append(part);
+        }
+        if (differs(l)) {
+          const note = document.createElement("p");
+          note.className = "diff";
+          note.textContent =
+            "EGN-tiedostossa nuolen teksti on ”" +
+            l.egnLabel +
+            "”. Yllä näkyy YAML-versio.";
+          $("#lines").append(note);
+        }
+      }
+      $("#detail").textContent = s.notes.join(" ");
+      panels.forEach((draw) => draw());
+    }
+    $("#sentence").onchange = (e) => show(Number(e.target.value));
+    $("#back").onclick = () => show(index - 1);
+    $("#next").onclick = () => show(index + 1);
+    $("#all").onclick = () => {
+      overview = true;
+      show(index);
+    };
+    $("#focus").onclick = () => {
+      overview = false;
+      show(index);
+    };
+    $("#diffs").textContent = "Tekstierot (" + diffs.length + ")";
+    $("#diffs").onclick = () => show(diffs.find((i) => i > index) ?? diffs[0]);
+    document.onkeydown = (e) => {
+      if (e.target.tagName === "SELECT") return;
+      if (e.key === "ArrowLeft") show(index - 1);
+      if (e.key === "ArrowRight") show(index + 1);
+    };
+    show(index);
+  </script>
+</html>

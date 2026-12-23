@@ -30,3 +30,27 @@ Crossings count perpendicular segment pairs from different arrows, excluding end
 Repeated full runs produced identical output locally. Reversing the input preserved positions. In a separate incremental run one existing object was moved off grid and one new connected shape added. All 41 old coordinates stayed fixed. That guarantee depends on stable IDs across imports.
 
 See [the projection comparison](evidence/README.md) for the 41-node and 69-node measurements and reproduction steps.
+
+## Interactive comparison
+
+Build a self-contained, read-only Finnish HTML page for the two [measured layouts](evidence/README.md). Use Python with PyYAML 6.0.3 and the pinned ESDM-LinkML checkout. The HTML template needs data from the generator. Each run takes a new output filename.
+
+```sh
+mkdir -p preview
+python3 compare.py /path/to/esdm-linkml preview/DSM-vertailu.html
+node compare.test.mjs preview/DSM-vertailu.html
+```
+
+Open the generated file locally. Arrow keys move between sentences. Select a node to list related sentences. Switch between the full story and a fitted sentence, or use the text differences button to cycle through differences. The browser test uses Chrome on macOS or the executable specified by CHROME_BIN.
+
+The page joins all 90 arrows using explicit aliases for the pinned story, sentence number and directed endpoints. It rejects ambiguous matches. Only the 21 unnumbered continuations in this fixture use a numeric ID prefix as a fallback. The EGN IDs connection_22a and connection_22b both have number 23. Five activity labels differ between the source formats.
+
+| Sentence | EGN ID | Occurrence geometry ID |
+| --- | --- | --- |
+| 11 | connection_11b | e-10-7 |
+| 14 | connection_14a | e-13-0 |
+| 17 | connection_17a | e-16-0 |
+| 21 | connection_21a | e-20-0 |
+| 22 | connection_22_prepare | e-21-0 |
+
+Display names come from EGN. Activity labels and work object notes come from YAML, with the original EGN wording shown for differences. This mapping is specific to the source blobs in compare.py. It cannot disambiguate arbitrary parallel sentences or produce stable IDs across revisions. The generated page contains source text and stays local.
