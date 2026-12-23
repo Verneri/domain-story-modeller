@@ -16,6 +16,8 @@ The desktop Angular providers track full story replacements and clear the associ
 
 ## Planned integration
 
+See [Shared modelling engine and editor clients](SHARED-MODEL.md) for the proposed division of responsibilities, Neovim commands and first integration test.
+
 Keep ESDM parsing separate from layout. Turn sentences into graph elements before assigning coordinates and waypoints. The first import should yield ordinary editable objects. Evaluate matching unchanged elements after testing real diagrams with repeated work objects.
 
 Share editor operations between native menus, Neovim and MCP. For live previews, distinguish unsaved buffer revisions from saved documents. Avoid overwriting edits when both clients have changed a story.

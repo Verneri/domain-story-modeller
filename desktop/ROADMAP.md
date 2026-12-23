@@ -8,7 +8,9 @@
 - [ ] Import ESDM Domain Storytelling v1 YAML with automatic layout and manual repositioning. Test with existing stories.
 - [ ] Export validated .esdm.yaml and test semantic round trips. Flag unsupported classifications and ambiguous names.
 - [ ] Evaluate optional layout files and incremental layout that retains manually placed objects.
-- [ ] Add opt-in local JSON-RPC for Neovim, then MCP over the same editor operations. Start with read-only queries. Restrict access to authorized documents.
+- [ ] Agree on a shared story graph and conversion fixtures with ESDM-LinkML. See [the proposed engine and client design](SHARED-MODEL.md).
+- [ ] Connect a thin Neovim client to the shared CLI and LSP for Markdown and Org. Reuse the language server in VS Code.
+- [ ] Add opt-in local editor control for opening, selecting and replaying stories. Expose the same operations through MCP. Restrict access to authorized documents.
 - [ ] Explore two-way selection and live previews with protection against conflicting edits.
 
 ESDM language server development belongs in ESDM-LinkML. No separate MCP client is planned.
