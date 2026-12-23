@@ -1,3 +1,4 @@
+import { EditorLayout } from './layout/editor-layout.js';
 import { inject, Injectable, signal } from '@angular/core';
 import { INITIAL_TITLE } from 'src/app/domain/entities/constants';
 import { DirtyFlagService } from 'src/app/tools/modeler/services/dirty-flag.service';
@@ -10,7 +11,8 @@ interface Handle {
   name: string;
 }
 
-export type Action = 'open' | 'save' | 'saveAs' | 'close';
+type LayoutAction = 'pin' | 'unpin' | 'arrange' | 'loadLayout' | 'saveLayout';
+export type Action = LayoutAction | 'open' | 'save' | 'saveAs' | 'close';
 export type Invoke = <T>(
   command: string,
   args?: Record<string, unknown>,
@@ -20,6 +22,7 @@ export type Invoke = <T>(
 export class DesktopChanges extends DirtyFlagService {
   readonly file = signal<Handle | null>(null);
   generation = 0;
+  layout = new EditorLayout();
 
   // Upstream download links call makeClean even if the user cancels the download.
   override makeClean(): void {}
@@ -31,6 +34,7 @@ export class DesktopChanges extends DirtyFlagService {
 
   replaced() {
     this.generation++;
+    this.layout = new EditorLayout();
     this.saved(null);
   }
 }
@@ -66,8 +70,9 @@ export class Documents {
   private readonly changes = inject(DesktopChanges);
   readonly file = this.changes.file.asReadonly();
   private busy = false;
+  private readonly modeler = inject(ModelerService);
 
-  async run(action: Action, invoke: Invoke): Promise<void> {
+  async run(action: Action, invoke: Invoke): Promise<string | void> {
     if (this.busy) return;
     this.busy = true;
     try {
@@ -75,6 +80,22 @@ export class Documents {
       if (action === 'save' || action === 'saveAs') {
         await this.save(invoke, action === 'saveAs');
         return;
+      }
+
+      if (action !== 'open' && action !== 'close') {
+        const before = this.serialize();
+        const layout = this.changes.layout;
+        const name =
+          this.file()?.name.replace(/\.egn$/i, '') ??
+          sanitizeForDesktop(this.editor.title());
+        return await layout.run(
+          action,
+          this.modeler.getModeler(),
+          JSON.parse(before).domainStory.businessObjects,
+          invoke,
+          (name || 'Story') + '.layout.json',
+          () => this.changes.layout === layout && this.serialize() === before,
+        );
       }
 
       if (this.editor.dirty()) {

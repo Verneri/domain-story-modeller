@@ -1,6 +1,6 @@
 # Two projections of supplier-led-project-initiative
 
-DSM experiment for [coordination issue 39](https://github.com/Verneri/esdm-linkml/issues/39). The [layout implementation](../layout.mjs) and [measurement code](../metrics.mjs) are unchanged from [75eb38c8](https://github.com/Verneri/domain-story-modeller/commit/75eb38c8d5acdc0c9eb7a41126c275863531106f).
+DSM experiment for [coordination issue 39](https://github.com/Verneri/esdm-linkml/issues/39). The measurements used the [layout implementation](../layout.mjs) and [measurement code](../metrics.mjs) at [75eb38c8](https://github.com/Verneri/domain-story-modeller/commit/75eb38c8d5acdc0c9eb7a41126c275863531106f).
 
 | Geometry | Nodes | Edges | Crossings | Interior waypoints | Manhattan length | Width × height | Area |
 |---|---:|---:|---:|---:|---:|---:|---:|

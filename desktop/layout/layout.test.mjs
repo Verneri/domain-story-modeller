@@ -66,3 +66,56 @@ test("invalid references, groups and duplicate ids surface explicitly", async ()
     /Unsupported/,
   );
 });
+
+import { arrange, capture, restore } from "./sidecar.mjs";
+
+test("layout JSON restores off-grid pins and routes independently of labels", async () => {
+  const input = (await fullLayout(story)).filter((o) => o.id);
+  const a = input[0];
+  a.x = 153;
+  a.y = -7;
+  const data = JSON.parse(JSON.stringify(capture(input, new Set(["a"]))));
+  assert.equal("name" in data.nodes[0], false);
+  const changed = input.map((o) => ({
+    ...o,
+    name: "Renamed",
+    ...(o.source ? {} : { x: 0, y: 0 }),
+  }));
+  const next = [...changed, actor("c"), edge("new", "a", "c", 3)];
+  const plan = await restore(next, data);
+  assert.deepEqual(plan.positions.get("a"), { x: 153, y: -7 });
+  assert.equal(plan.positions.size, 3);
+  assert.deepEqual(plan.pins, new Set(["a"]));
+  assert.deepEqual(plan.routes.get("first"), input[2].waypoints);
+  assert.equal(plan.routes.size, 3);
+  const pinned = await arrange(input, plan.pins);
+  assert.deepEqual(pinned.positions.get("a"), { x: 153, y: -7 });
+  assert.notDeepEqual((await arrange(input, new Set())).positions.get("a"), {
+    x: 153,
+    y: -7,
+  });
+  const reconnected = await restore(
+    next.map((o) => (o.id === "first" ? { ...o, target: "c" } : o)),
+    data,
+  );
+  assert.equal(reconnected.routes.has("first"), false);
+});
+
+test("reject malformed or unrelated layouts before moving nodes", async () => {
+  const input = (await fullLayout(story)).filter((o) => o.id);
+  const data = capture(input, new Set());
+  await assert.rejects(restore([actor("other")], data), /matching/);
+  await assert.rejects(
+    restore(input, { ...data, schemaVersion: 9 }),
+    /version/,
+  );
+  await assert.rejects(
+    restore(input, { ...data, nodes: data.nodes.concat(data.nodes) }),
+    /duplicate/,
+  );
+  data.nodes[0].x = null;
+  await assert.rejects(restore(input, data), /node/);
+  data.nodes[0].x = 0;
+  data.edges[0].waypoints = [];
+  await assert.rejects(restore(input, data), /route/);
+});

@@ -57,6 +57,16 @@ function projections(cases) {
           window.egon.get("modeling").moveShape(shape, { x: 40, y: 0 });
           verify(40);
           check(editor.dirty(), "dirty after move");
+          window.egon.get("selection").select(shape);
+          await documents.run("pin", invoke);
+          const routes = () =>
+            editor
+              .snapshot()
+              .domainStory.businessObjects.filter((o) => o.source)
+              .map((o) => o.waypoints.map(({ x, y }) => [x, y]));
+          const savedRoutes = JSON.stringify(routes());
+          await documents.run("saveLayout", invoke);
+          check(editor.dirty(), "layout save must leave story dirty");
           await documents.run("saveAs", invoke);
           check(
             !editor.dirty() && documents.file()?.name === "test.egn",
@@ -66,6 +76,25 @@ function projections(cases) {
           verify(0);
           await documents.run("open", invoke);
           verify(40);
+          const current = window.egon.get("elementRegistry").get(nodes[0].id);
+          window.egon.get("modeling").moveShape(current, { x: 80, y: 0 });
+          await documents.run("loadLayout", invoke);
+          verify(40);
+          check(JSON.stringify(routes()) === savedRoutes, "restored routes");
+          check(document.querySelector("#canvas .desktop-pin"), "restored pin");
+          const px = current.x,
+            py = current.y;
+          await documents.run("arrange", invoke);
+          check(current.x === px && current.y === py, "locked position");
+          editor.undo();
+          verify(40);
+          window.egon.get("selection").select(current);
+          await documents.run("unpin", invoke);
+          check(!document.querySelector("#canvas .desktop-pin"), "removed pin");
+          await documents.run("arrange", invoke);
+          editor.undo();
+          verify(40);
+          await documents.run("save", invoke);
         }
         setTimeout(() => {
           document.title = "SMOKE: passed";

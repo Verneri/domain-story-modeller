@@ -1,7 +1,9 @@
 use tauri::{App, Manager, WebviewWindowBuilder, Wry};
 
 pub fn run(builder: WebviewWindowBuilder<'_, Wry, App>) -> tauri::Result<()> {
-    let script = if let Some(dir) = std::env::var_os("DSM_PROJECTION_TEST_DIR") {
+    let fixtures = std::env::var_os("DSM_PROJECTION_TEST_DIR");
+    let timeout = if fixtures.is_some() { 90 } else { 30 };
+    let script = if let Some(dir) = fixtures {
         let dir = std::path::PathBuf::from(dir);
         let cases = ["shared.egn", "occurrences.egn"]
             .map(|name| std::fs::read(dir.join(name)).expect("read projection fixture"));
@@ -33,7 +35,7 @@ pub fn run(builder: WebviewWindowBuilder<'_, Wry, App>) -> tauri::Result<()> {
         })
         .build()?;
     std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_secs(30));
+        std::thread::sleep(std::time::Duration::from_secs(timeout));
         eprintln!("Desktop smoke test timed out");
         window.app_handle().exit(1);
     });

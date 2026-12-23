@@ -1,5 +1,3 @@
-import ELK from "elkjs/lib/elk.bundled.js";
-
 const grid = 40;
 const snap = (n) => grid * Math.round(n / grid);
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -30,6 +28,7 @@ function prepare(objects) {
 }
 
 async function solve(nodes, links) {
+  const { default: ELK } = await import("elkjs/lib/elk.bundled.js");
   return new ELK().layout({
     id: "root",
     layoutOptions: {

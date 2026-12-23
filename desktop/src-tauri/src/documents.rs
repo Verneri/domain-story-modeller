@@ -95,12 +95,20 @@ fn replace(path: &Path, contents: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-async fn choose(_files: &Mutex<Documents>, name: Option<String>) -> Option<PathBuf> {
+async fn choose(_files: &Mutex<Documents>, name: Option<String>, layout: bool) -> Option<PathBuf> {
     #[cfg(debug_assertions)]
     if let Some(dir) = &_files.lock().unwrap().smoke_dir {
-        return Some(dir.path().join("test.egn"));
+        return Some(dir.path().join(if layout {
+            "test.layout.json"
+        } else {
+            "test.egn"
+        }));
     }
-    let dialog = AsyncFileDialog::new().add_filter("Domain story", &["egn"]);
+    let dialog = if layout {
+        AsyncFileDialog::new().add_filter("Story layout", &["json"])
+    } else {
+        AsyncFileDialog::new().add_filter("Domain story", &["egn"])
+    };
     let file = match name {
         Some(name) => dialog.set_file_name(name).save_file().await,
         None => dialog.pick_file().await,
@@ -108,12 +116,52 @@ async fn choose(_files: &Mutex<Documents>, name: Option<String>) -> Option<PathB
     file.map(|f| f.path().to_owned())
 }
 
+fn check_layout(path: &Path) -> Result<(), String> {
+    if path.is_symlink()
+        || !path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .ends_with(".layout.json")
+    {
+        return Err("Choose an original file ending in .layout.json".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_layout(files: State<'_, Mutex<Documents>>) -> Result<Option<String>, String> {
+    let Some(path) = choose(&files, None, true).await else {
+        return Ok(None);
+    };
+    check_layout(&path)?;
+    fs::read_to_string(path)
+        .map(Some)
+        .map_err(|e| format!("Could not open layout: {e}"))
+}
+
+#[tauri::command]
+pub async fn save_layout(
+    files: State<'_, Mutex<Documents>>,
+    name: String,
+    contents: String,
+) -> Result<bool, String> {
+    let name = name.replace(['/', '\\', ':', '\0'], "-");
+    let Some(path) = choose(&files, Some(name), true).await else {
+        return Ok(false);
+    };
+    check_layout(&path)?;
+    replace(&path, &contents).map_err(|e| format!("Could not save layout: {e}"))?;
+    Ok(true)
+}
+
 #[tauri::command]
 pub async fn open_document(
     files: State<'_, Mutex<Documents>>,
     previous: Option<u64>,
 ) -> Result<Option<(Handle, String)>, String> {
-    let Some(file) = choose(&files, None).await else {
+    let Some(file) = choose(&files, None, false).await else {
         return Ok(None);
     };
     let path = file.as_path();
@@ -135,7 +183,7 @@ pub async fn save_document(
 ) -> Result<Option<Handle>, String> {
     let selected = if id.is_none() {
         let name = name.replace(['/', '\\', ':', '\0'], "-");
-        let Some(file) = choose(&files, Some(name)).await else {
+        let Some(file) = choose(&files, Some(name), false).await else {
             return Ok(None);
         };
         Some(file)
@@ -178,6 +226,14 @@ pub async fn confirm_changes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn layout_files_are_separate_from_stories_and_other_json() {
+        assert!(check_layout(Path::new("story.layout.json")).is_ok());
+        assert!(check_layout(Path::new("story.egn")).is_err());
+        assert!(check_layout(Path::new("story.identity.json")).is_err());
+        assert!(check_path(Path::new("story.layout.json")).is_err());
+    }
+
     #[test]
     fn save_as_then_save_checks_for_external_edits() {
         let dir = tempfile::tempdir().unwrap();

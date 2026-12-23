@@ -13,6 +13,15 @@ The window title shows the associated filename and a bullet for pending edits. A
 
 The toolbar retains the web import and export tools. Imports from the toolbar, file drops and recovered drafts have no associated path, so their first Save asks for a destination. Autosaved drafts remain in WebView storage. Discarding edits does not erase existing recovery drafts.
 
+## Layout menu on the experiment branch
+
+1. Select one or more actors or work objects. Choose **Layout → Pin Selected Nodes**. A dashed teal outline marks each pinned node. Dragging a pinned node manually changes its anchor.
+2. Choose **Arrange Unpinned Nodes**. With pins, existing pinned coordinates stay fixed and the editor adjusts affected connections. With no pins, ELK computes all positions and routes. Undo reverses the geometry in one step.
+3. Choose **Save Layout As…** to write positions, routes and pins to a separate file ending in `.layout.json`. Save the story separately with ⌘S. Pins are session state until exported. Closing or replacing a document clears them without a prompt.
+4. Open the corresponding EGN and choose **Load Layout…**. Matching IDs regain their stored positions and pins. The editor places additional nodes around them and ignores deleted ones. Use **Unpin Selected Nodes** to release anchors.
+
+Only use a layout with its own view and stable IDs. Matching IDs and node types cannot prove two stories are related. The file contains no story text. Loading replaces the pin selection. Undo affects geometry only. Groups and annotations are unsupported.
+
 ## Setup
 
 Install Node.js 24, Chrome, Xcode Command Line Tools, stable Rust with Clippy and rustfmt, and the Tauri 2 CLI. From the repository root run the following commands, skipping the Cargo install if cargo tauri --version already reports 2.x.
@@ -20,10 +29,11 @@ Install Node.js 24, Chrome, Xcode Command Line Tools, stable Rust with Clippy an
 ```sh
 cargo install tauri-cli --version '^2' --locked
 npm ci
+npm --prefix desktop/layout ci
 npm --prefix desktop run dev
 ```
 
-The development command starts Angular on localhost port 4200. Leave that port free. The desktop package has no npm dependencies.
+The development command starts Angular on localhost port 4200. Leave that port free. The experiment branch installs elkjs separately under desktop/layout.
 
 ## Local verification
 

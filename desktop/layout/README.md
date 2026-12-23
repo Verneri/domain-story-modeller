@@ -1,6 +1,6 @@
 # ELK layout experiment
 
-Standalone Node 24 experiment. Run in this directory with a flat EGN story containing actors, work objects and activities. Use a fresh output filename.
+The [desktop Layout menu](../README.md#layout-menu-on-the-experiment-branch) and the standalone Node 24 experiment share the same placement code. Run in this directory with a flat EGN story containing actors, work objects and activities. Use a fresh output filename.
 
 ```sh
 npm ci
@@ -70,4 +70,10 @@ Open shared.egn (41 nodes) or occurrences.egn (69 nodes) in the desktop app with
 
 In trace.json each arrow in both drawings maps to an edge and sentence JSON Pointer in the identified YAML Git blob. The pointers work only for that revision. They do not establish identity across edits or revisions. The trace describes the initial projections and is not updated by the editor.
 
-The [debug WebView test](editor-smoke.js) imports both copies, moves one node 40 units right using the editor command stack, saves to a temporary file, restores the unmodified input and reopens the saved file. It checks all node names and relative positions, 90 rendered connections, directed endpoints, labels and numbers. Egon aligns the drawing to the origin on import, so the test allows a uniform translation. It does not check exact routes, native picker interaction or semantic edits back to YAML.
+The [debug WebView test](editor-smoke.js) imports both copies, moves one node 40 units right using the editor command stack, saves to a temporary file, restores the unmodified input and reopens the saved file. It checks all node names and relative positions, 90 rendered connections, directed endpoints, labels and numbers. Egon aligns the drawing to the origin on import, so the test allows a uniform translation. It also pins the moved node, saves the layout separately, reopens the EGN, moves the node again and loads the layout. It checks the restored positions, waypoint coordinates and pin marker, then exercises constrained placement, unpinning, full ELK layout and undo. The test substitutes temporary paths for native picker interaction. It does not write semantic edits to YAML.
+
+## Experimental layout file
+
+[sidecar.mjs](sidecar.mjs) implements a DSM-local version 1 file for one EGN view. The nodes array contains id, type, x, y and pinned. The edges array contains id, source, target and waypoints. The file is independent of the YAML trace and includes no activity labels or node names. It is not a shared ESDM schema.
+
+Loading anchors every matching node, including unpinned ones. Only pinned nodes stay fixed on a subsequent Arrange command. Previously saved routes apply only when the edge ID and both endpoint IDs match and both endpoint positions are available. The editor repairs other affected connections. When pins constrain placement, the editor uses its normal connection adjustment, so orthogonal obstacle avoidance is not guaranteed. Without pins ELK supplies the complete routes.

@@ -58,6 +58,17 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             Some("Cmd+Q"),
         )?)?;
     }
+    let layout = Submenu::new(app, "Layout", true)?;
+    for (id, label) in [
+        ("pin", "Pin Selected Nodes"),
+        ("unpin", "Unpin Selected Nodes"),
+        ("arrange", "Arrange Unpinned Nodes"),
+        ("saveLayout", "Save Layout As…"),
+        ("loadLayout", "Load Layout…"),
+    ] {
+        layout.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?;
+    }
+    menu.append(&layout)?;
     Ok(menu)
 }
 
@@ -71,6 +82,8 @@ fn main() {
         .manage(Mutex::new(documents::Documents::default()))
         .manage(AtomicBool::new(false))
         .invoke_handler(tauri::generate_handler![
+            documents::open_layout,
+            documents::save_layout,
             documents::open_document,
             documents::save_document,
             documents::confirm_changes,
@@ -80,7 +93,8 @@ fn main() {
         .menu(menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "close" if !route_close(app) => app.exit(0),
-            action @ ("open" | "save" | "saveAs") => {
+            action @ ("open" | "save" | "saveAs" | "pin" | "unpin" | "arrange" | "saveLayout"
+            | "loadLayout") => {
                 let _ = app.emit("document-action", action);
             }
             _ => {}

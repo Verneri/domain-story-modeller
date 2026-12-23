@@ -51,10 +51,18 @@ appConfig.providers.push(
         const host = window as Host;
         const tauri = host.__TAURI__;
         if (!tauri) return;
+        const style = document.createElement('style');
+        style.textContent =
+          '#canvas .desktop-pin .djs-visual { outline: 3px dashed #00867e; outline-offset: 5px; }';
+        document.head.append(style);
         const run = (action: Action) =>
           zone.run(() =>
             documents
               .run(action, tauri.core.invoke)
+              .then((message) => {
+                if (message)
+                  messages.open(message, 'Dismiss', { duration: 4000 });
+              })
               .catch((error) => messages.open(String(error), 'Dismiss')),
           );
         // The native menu owns Cmd/Ctrl+S. Don't also start a browser download.
