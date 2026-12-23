@@ -8,7 +8,8 @@
 - [x] Add native Open, Save and Save As for .egn files. Mark documents clean only after successful writes.
 - [x] Compare both measured projections of experiment 013 in an [offline viewer](layout/README.md#interactive-comparison) on the layout experiment branch.
 - [x] Generate [two editable EGN copies](layout/README.md#editable-egn-copies) for the pinned story and verify native save and reopen after moving a node.
-- [ ] Import ESDM Domain Storytelling v1 YAML with automatic layout and manual repositioning. Test with existing stories.
+- [x] [Import a single ESDM Domain Storytelling v1 story](README.md#import-an-esdm-story) into either view, trace selected elements to YAML and restore manual positions.
+- [ ] Support multi-document YAML and visual representation of ESDM groups and annotations.
 - [ ] Export validated .esdm.yaml and test semantic round trips. Flag unsupported classifications and ambiguous names.
 - [x] Test [separate layout files and pinned nodes](README.md#layout-menu-on-the-experiment-branch) in the Tauri experiment. Place new nodes around saved positions on load.
 - [ ] Evaluate layout file identity across views and revisions, including partially matching IDs.

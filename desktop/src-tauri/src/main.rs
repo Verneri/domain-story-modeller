@@ -39,8 +39,23 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             file
         }
     };
+    let esdm = Submenu::new(app, "Import ESDM YAML", true)?;
+    for (id, label) in [
+        ("occurrences", "Sentence Occurrences…"),
+        ("shared", "Share Work Objects by Name…"),
+    ] {
+        esdm.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?;
+    }
     file.prepend_items(&[
         &MenuItem::with_id(app, "open", "Open…", true, Some("CmdOrCtrl+O"))?,
+        &esdm,
+        &MenuItem::with_id(
+            app,
+            "source",
+            "Show ESDM Source Location…",
+            true,
+            None::<&str>,
+        )?,
         &MenuItem::with_id(app, "save", "Save", true, Some("CmdOrCtrl+S"))?,
         &MenuItem::with_id(app, "saveAs", "Save As…", true, Some("CmdOrCtrl+Shift+S"))?,
         &PredefinedMenuItem::separator(app)?,
@@ -82,6 +97,8 @@ fn main() {
         .manage(Mutex::new(documents::Documents::default()))
         .manage(AtomicBool::new(false))
         .invoke_handler(tauri::generate_handler![
+            documents::open_esdm,
+            documents::show_source,
             documents::open_layout,
             documents::save_layout,
             documents::open_document,
@@ -94,7 +111,7 @@ fn main() {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "close" if !route_close(app) => app.exit(0),
             action @ ("open" | "save" | "saveAs" | "pin" | "unpin" | "arrange" | "saveLayout"
-            | "loadLayout") => {
+            | "loadLayout" | "occurrences" | "shared" | "source") => {
                 let _ = app.emit("document-action", action);
             }
             _ => {}

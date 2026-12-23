@@ -116,6 +116,38 @@ async fn choose(_files: &Mutex<Documents>, name: Option<String>, layout: bool) -
     file.map(|f| f.path().to_owned())
 }
 
+#[tauri::command]
+pub async fn open_esdm() -> Result<Option<(String, String)>, String> {
+    let Some(file) = AsyncFileDialog::new()
+        .add_filter("ESDM domain story", &["yaml"])
+        .pick_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let path = file.path();
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    if !name.ends_with(".esdm.yaml") {
+        return Err("Choose a domain story ending in .esdm.yaml".into());
+    }
+    let text = fs::read_to_string(path).map_err(|e| format!("Could not open ESDM: {e}"))?;
+    Ok(Some((name, text)))
+}
+
+#[tauri::command]
+pub async fn show_source(window: WebviewWindow, message: String) {
+    AsyncMessageDialog::new()
+        .set_parent(&window)
+        .set_title("Original ESDM source at import")
+        .set_description(message)
+        .show()
+        .await;
+}
+
 fn check_layout(path: &Path) -> Result<(), String> {
     if path.is_symlink()
         || !path

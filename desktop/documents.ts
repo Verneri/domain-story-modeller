@@ -1,4 +1,4 @@
-import { EditorLayout } from './layout/editor-layout.js';
+import { EditorLayout, importEsdm } from './layout/editor-layout.js';
 import { inject, Injectable, signal } from '@angular/core';
 import { INITIAL_TITLE } from 'src/app/domain/entities/constants';
 import { DirtyFlagService } from 'src/app/tools/modeler/services/dirty-flag.service';
@@ -12,7 +12,15 @@ interface Handle {
 }
 
 type LayoutAction = 'pin' | 'unpin' | 'arrange' | 'loadLayout' | 'saveLayout';
-export type Action = LayoutAction | 'open' | 'save' | 'saveAs' | 'close';
+export type Action =
+  | 'shared'
+  | 'occurrences'
+  | 'source'
+  | LayoutAction
+  | 'open'
+  | 'save'
+  | 'saveAs'
+  | 'close';
 export type Invoke = <T>(
   command: string,
   args?: Record<string, unknown>,
@@ -22,6 +30,11 @@ export type Invoke = <T>(
 export class DesktopChanges extends DirtyFlagService {
   readonly file = signal<Handle | null>(null);
   generation = 0;
+  origin?: {
+    filename: string;
+    source: unknown;
+    trace: Map<string, { path: string; line: number }[]>;
+  };
   layout = new EditorLayout();
 
   // Upstream download links call makeClean even if the user cancels the download.
@@ -34,6 +47,7 @@ export class DesktopChanges extends DirtyFlagService {
 
   replaced() {
     this.generation++;
+    this.origin = undefined;
     this.layout = new EditorLayout();
     this.saved(null);
   }
@@ -82,7 +96,28 @@ export class Documents {
         return;
       }
 
-      if (action !== 'open' && action !== 'close') {
+      if (action === 'source') {
+        const origin = this.changes.origin;
+        if (!origin) return 'Import an ESDM story first.';
+        const selection = this.modeler.getModeler().get('selection').get();
+        if (selection.length !== 1) return 'Select one node or arrow.';
+        const refs = origin.trace.get(selection[0].id);
+        if (!refs) return 'No original source for this element.';
+        await invoke('show_source', {
+          message:
+            origin.filename +
+            '\n' +
+            refs.map((r) => 'Line ' + r.line + '  ' + r.path).join('\n'),
+        });
+        return;
+      }
+
+      if (
+        action !== 'open' &&
+        action !== 'close' &&
+        action !== 'shared' &&
+        action !== 'occurrences'
+      ) {
         const before = this.serialize();
         const layout = this.changes.layout;
         const name =
@@ -107,6 +142,31 @@ export class Documents {
         } else if (choice !== 'discard') return;
       }
 
+      if (action === 'shared' || action === 'occurrences') {
+        const before = this.serialize();
+        const generation = this.changes.generation;
+        const result = await invoke<[string, string] | null>('open_esdm');
+        if (!result) return;
+        const [filename, text] = result;
+        const { contents, trace, source } = await importEsdm(text, action);
+        if (
+          generation !== this.changes.generation ||
+          before !== this.serialize()
+        )
+          return 'Story changed during import. Try again.';
+        this.editor.openEgn(
+          contents,
+          filename.replace(/\.esdm\.yaml$/, '.egn'),
+          true,
+        );
+        this.changes.origin = { filename, trace, source };
+        this.changes.makeDirty();
+        return (
+          'Imported ' +
+          filename +
+          '. Save creates an EGN copy. Groups and annotations stay in YAML.'
+        );
+      }
       if (action === 'close') {
         await invoke('finish_close');
       } else if (action === 'open') {

@@ -77,3 +77,17 @@ The [debug WebView test](editor-smoke.js) imports both copies, moves one node 40
 [sidecar.mjs](sidecar.mjs) implements a DSM-local version 1 file for one EGN view. The nodes array contains id, type, x, y and pinned. The edges array contains id, source, target and waypoints. The file is independent of the YAML trace and includes no activity labels or node names. It is not a shared ESDM schema.
 
 Loading anchors every matching node, including unpinned ones. Only pinned nodes stay fixed on a subsequent Arrange command. Previously saved routes apply only when the edge ID and both endpoint IDs match and both endpoint positions are available. The editor repairs other affected connections. When pins constrain placement, the editor uses its normal connection adjustment, so orthogonal obstacle avoidance is not guaranteed. Without pins ELK supplies the complete routes.
+
+## Direct YAML import tests
+
+The experimental [import adapter](esdm.mjs) reads one YAML snapshot without the legacy EGN file or its mapping table. It retains sequence numbers as story data. Sentence and edge indexes in this snapshot distinguish parallel sentences and edges. A node trace contains declaration and reference locations. The source model retains missing labels even when the editor displays empty text.
+
+Run from desktop/layout after installing dependencies and building the debug app. Set `experiment` to an absolute path in the ESDM-LinkML checkout.
+
+```sh
+experiment=/path/to/esdm-linkml/experiments/013-it-project-discovery
+DSM_ESDM_EXPERIMENT_013="$experiment" npm test
+DSM_ESDM_TEST_FILE="$experiment/supplier-led-project-initiative.esdm.yaml" npm --prefix .. run smoke
+```
+
+The optional Node test processes both views of the stories in the experiment root and variants directory. The [Tauri test](esdm-smoke.js) replaces the YAML picker and source dialog with test data, checks both rendered projections, saves an EGN copy, reimports the YAML, restores a pinned position from disk and verifies that a failed import leaves the drawing intact. It does not exercise Finder or write to the source repository.

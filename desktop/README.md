@@ -13,6 +13,16 @@ The window title shows the associated filename and a bullet for pending edits. A
 
 The toolbar retains the web import and export tools. Imports from the toolbar, file drops and recovered drafts have no associated path, so their first Save asks for a destination. Autosaved drafts remain in WebView storage. Discarding edits does not erase existing recovery drafts.
 
+## Import an ESDM story
+
+Choose **File → Import ESDM YAML → Sentence Occurrences…** and select a single `.esdm.yaml` Domain Storytelling v1 document. Actors appear once per story. Each sentence gets separate work objects. **Share Work Objects by Name…** combines matching work object names for display only. In both views ELK arranges the drawing automatically.
+
+Select a node or arrow and choose **File → Show ESDM Source Location…** for the original YAML line numbers and paths. These refer to the imported snapshot, even after graphical edits. Opening another document clears this information.
+
+Use **Layout → Load Layout…** to restore a layout previously saved from the same YAML view. Each view has its own IDs. Changing the domain, story name, sentence order or names can break correspondence. Layouts from the earlier fixture-specific EGN generator use different IDs.
+
+**Save** asks for a new EGN destination on first save. It cannot write to YAML. The editor uses generic Person and Document icons. Groups, annotations and other source-only metadata remain in the original YAML and in the in-memory source snapshot. They are not represented in the EGN copy. The importer checks projection inputs, not the entire ESDM schema. Multi-document files and YAML aliases are unsupported.
+
 ## Layout menu on the experiment branch
 
 1. Select one or more actors or work objects. Choose **Layout → Pin Selected Nodes**. A dashed teal outline marks each pinned node. Dragging a pinned node manually changes its anchor.
@@ -33,7 +43,7 @@ npm --prefix desktop/layout ci
 npm --prefix desktop run dev
 ```
 
-The development command starts Angular on localhost port 4200. Leave that port free. The experiment branch installs elkjs separately under desktop/layout.
+The development command starts Angular on localhost port 4200. Leave that port free. The experiment branch installs elkjs and yaml separately under desktop/layout.
 
 ## macOS release
 

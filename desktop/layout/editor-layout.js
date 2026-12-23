@@ -98,3 +98,8 @@ export class EditorLayout {
     return "Layout applied. Pinned nodes: " + plan.pins.size;
   }
 }
+
+export async function importEsdm(text, view) {
+  const { importStory } = await import("./esdm.mjs");
+  return importStory(text, view);
+}

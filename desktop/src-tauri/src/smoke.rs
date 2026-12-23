@@ -2,8 +2,19 @@ use tauri::{App, Manager, WebviewWindowBuilder, Wry};
 
 pub fn run(builder: WebviewWindowBuilder<'_, Wry, App>) -> tauri::Result<()> {
     let fixtures = std::env::var_os("DSM_PROJECTION_TEST_DIR");
-    let timeout = if fixtures.is_some() { 90 } else { 30 };
-    let script = if let Some(dir) = fixtures {
+    let yaml = std::env::var_os("DSM_ESDM_TEST_FILE");
+    let timeout = if fixtures.is_some() || yaml.is_some() {
+        90
+    } else {
+        30
+    };
+    let script = if let Some(path) = yaml {
+        let bytes = std::fs::read(path).expect("read ESDM smoke fixture");
+        format!(
+            "({})({bytes:?})",
+            include_str!("../../layout/esdm-smoke.js")
+        )
+    } else if let Some(dir) = fixtures {
         let dir = std::path::PathBuf::from(dir);
         let cases = ["shared.egn", "occurrences.egn"]
             .map(|name| std::fs::read(dir.join(name)).expect("read projection fixture"));

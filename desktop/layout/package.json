@@ -1,8 +1,9 @@
 {
   "dependencies": {
-    "elkjs": "0.12.2"
+    "elkjs": "0.12.2",
+    "yaml": "2.9.1"
   },
   "scripts": {
-    "test": "node --test layout.test.mjs"
+    "test": "node --test layout.test.mjs esdm.test.mjs"
   }
 }

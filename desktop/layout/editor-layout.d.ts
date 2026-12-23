@@ -10,3 +10,12 @@ export class EditorLayout {
     unchanged: () => boolean,
   ): Promise<string>;
 }
+
+export function importEsdm(
+  text: string,
+  view: 'shared' | 'occurrences',
+): Promise<{
+  source: unknown;
+  trace: Map<string, { path: string; line: number }[]>;
+  contents: string;
+}>;
