@@ -82,12 +82,12 @@ if (process.env.DSM_ESDM_EXPERIMENT_013) {
     const { readdirSync, readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const root = process.env.DSM_ESDM_EXPERIMENT_013;
-    const files = ["", "variants"].flatMap((dir) =>
+    const files = ["", "variants", "process"].flatMap((dir) =>
       readdirSync(join(root, dir))
         .filter((file) => file.endsWith(".esdm.yaml"))
         .map((file) => join(root, dir, file)),
     );
-    assert.ok(files.length >= 18);
+    assert.ok(files.length >= 20);
     for (const file of files) {
       const input = readFileSync(file, "utf8");
       for (const view of ["shared", "occurrences"]) {
