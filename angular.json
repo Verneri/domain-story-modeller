@@ -48,6 +48,11 @@
             "namedChunks": true
           },
           "configurations": {
+            "desktop": {
+              "main": "desktop/main.ts",
+              "tsConfig": "desktop/tsconfig.json",
+              "outputPath": "desktop/dist"
+            },
             "production": {
               "fileReplacements": [
                 {

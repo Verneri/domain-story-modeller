@@ -1,0 +1,28 @@
+use tauri::{App, Manager, WebviewWindowBuilder, Wry};
+
+pub fn run(builder: WebviewWindowBuilder<'_, Wry, App>) -> tauri::Result<()> {
+    let script = format!(
+        "({})({})",
+        include_str!("../../smoke.js"),
+        include_str!(
+            "../../../src/app/tools/import/services/test-files/egn_export_version_4_0_0.json"
+        )
+    );
+    let window = builder
+        .incognito(true)
+        .visible(false)
+        .initialization_script(script)
+        .on_document_title_changed(|window, title| {
+            if let Some(result) = title.strip_prefix("SMOKE: ") {
+                println!("Desktop smoke test: {result}");
+                window.app_handle().exit(i32::from(result != "passed"));
+            }
+        })
+        .build()?;
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        eprintln!("Desktop smoke test timed out");
+        window.app_handle().exit(1);
+    });
+    Ok(())
+}

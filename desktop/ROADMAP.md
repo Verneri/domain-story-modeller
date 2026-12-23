@@ -1,8 +1,9 @@
 # Desktop roadmap
 
 - [x] Isolated Tauri shell and local verification commands.
-- [ ] Verify file import, export, drag and drop, autosave recovery, external links and unsaved changes in the native WebView.
-- [ ] Expose editor commands and queries through one adapter to upstream services. Preserve undo history for edits.
+- [x] Exercise a synthetic EGN file drop, rendering, snapshot reimport, dirty state and autosave recovery in a private WebView.
+- [ ] Check Finder drag and drop, browser downloads, external links and native close/quit behavior with unsaved edits.
+- [x] Add an internal adapter for EGN snapshots and import, title edits, fit-to-screen, undo and redo.
 - [ ] Add native Open, Save and Save As for .egn files. Mark documents clean only after successful writes.
 - [ ] Import ESDM Domain Storytelling v1 YAML with automatic layout and manual repositioning. Test with existing stories.
 - [ ] Export validated .esdm.yaml and test semantic round trips. Flag unsupported classifications and ambiguous names.
