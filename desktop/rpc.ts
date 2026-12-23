@@ -1,3 +1,5 @@
+import { reviewProposal } from './proposal-dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { inject, Injectable } from '@angular/core';
 import { ModelerService } from 'src/app/tools/modeler/services/modeler.service';
 import { exportEsdm, proposeChanges } from './layout/editor-layout.js';
@@ -25,7 +27,22 @@ export class EditorRpc {
   private readonly documents = inject(Documents);
   private readonly changes = inject(DesktopChanges);
   private readonly modeler = inject(ModelerService);
+  private readonly messages = inject(MatSnackBar);
+  constructor() {
+    this.documents.onDesktopImport = () => {
+      this.preview = {
+        desktop: true,
+        id: crypto.randomUUID(),
+        generation: this.changes.generation,
+        snapshot: JSON.stringify(this.editor.snapshot()),
+        semantic: this.withoutGeometry(),
+        reviewable: true,
+        version: 0,
+      };
+    };
+  }
   private preview?: {
+    desktop?: boolean;
     id: string;
     generation: number;
     snapshot: string;
@@ -79,6 +96,7 @@ export class EditorRpc {
       title: this.editor.title(),
       dirty: this.editor.dirty(),
       proposal: active?.proposal?.id ?? null,
+      reviewIn: active?.desktop ? 'Egon' : active?.reviewable ? 'Neovim' : null,
       reviewable: active?.reviewable ?? false,
       document: active?.id ?? null,
       version: active?.version ?? null,
@@ -110,6 +128,8 @@ export class EditorRpc {
       throw new RpcError(-32601, 'Method not found');
     if (this.documents.isBusy || model.get('directEditing').isActive())
       throw new RpcError(-32003, 'Editor busy');
+    if (active?.desktop && active.proposal && method !== 'story.inspect')
+      throw new RpcError(-32005, 'Review the pending proposal in Egon first.');
     if (method === 'story.open') {
       const { text, version, view = 'occurrences' } = params;
       if (
@@ -125,6 +145,11 @@ export class EditorRpc {
         );
       if (params.document != null && params.document !== active?.id)
         throw new RpcError(-32004, 'Stale document');
+      if (active?.desktop && params.document != null)
+        throw new RpcError(
+          -32004,
+          'Desktop imports cannot be refreshed remotely.',
+        );
       const refresh = active && params.document === active.id;
       if (refresh && version < active.version)
         throw new RpcError(-32004, 'Stale buffer version');
@@ -207,6 +232,15 @@ export class EditorRpc {
         throw new RpcError(-32005, 'Review the manual diagram changes first.');
       const current = this.editor.snapshot();
       const snapshot = JSON.stringify(current);
+      const pins = JSON.stringify([...this.changes.layout.pins]);
+      const unchanged = () =>
+        active === this.preview &&
+        origin === this.changes.origin &&
+        identity === this.changes.layout.identity &&
+        pins === JSON.stringify([...this.changes.layout.pins]) &&
+        snapshot === JSON.stringify(this.editor.snapshot()) &&
+        !this.documents.isBusy &&
+        !model.get('directEditing').isActive();
       const candidate = await proposeChanges(
         origin,
         identity,
@@ -214,13 +248,7 @@ export class EditorRpc {
         this.changes.layout.pins,
         params.changes,
       );
-      if (
-        origin !== this.changes.origin ||
-        identity !== this.changes.layout.identity ||
-        snapshot !== JSON.stringify(this.editor.snapshot()) ||
-        this.documents.isBusy ||
-        model.get('directEditing').isActive()
-      )
+      if (!unchanged() || active.proposal)
         throw new RpcError(-32005, 'Diagram changed during proposal.');
       if (params.dryRun === true)
         return {
@@ -230,6 +258,33 @@ export class EditorRpc {
           sentences: candidate.sentences,
         };
       const id = crypto.randomUUID();
+      if (active.desktop) {
+        reviewProposal(
+          origin.source,
+          candidate.source,
+          candidate.text,
+          async (apply) => {
+            if (active.proposal?.id !== id) return;
+            active.proposal = undefined;
+            if (!apply) return;
+            try {
+              if (!unchanged())
+                throw Error('Diagram changed. Request a fresh proposal.');
+              await this.documents.applyProposal(
+                candidate.text,
+                candidate.objects,
+              );
+              this.messages.open(
+                'Proposal applied. Export YAML to keep your changes.',
+                'Dismiss',
+                { duration: 5000 },
+              );
+            } catch (error) {
+              this.messages.open(String(error), 'Dismiss');
+            }
+          },
+        );
+      }
       active.proposal = {
         id,
         snapshot,
@@ -239,11 +294,14 @@ export class EditorRpc {
       return {
         document: active.id,
         queued: true,
+        reviewIn: active.desktop ? 'Egon' : 'Neovim',
         proposal: id,
         sentences: candidate.sentences,
       };
     }
     if (method === 'story.review') {
+      if (active.desktop)
+        throw new RpcError(-32004, 'Review this import in Egon.');
       const origin = this.changes.origin;
       if (!origin || params.text !== origin.text)
         throw new RpcError(-32004, 'YAML differs from the original preview.');

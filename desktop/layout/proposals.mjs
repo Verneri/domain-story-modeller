@@ -33,7 +33,7 @@ function sentence(value) {
 }
 
 // All UUIDs refer to the same original snapshot. Keep edits detached from
-// diagram-js until Neovim has reviewed and accepted the entire proposal.
+// diagram-js until the user has reviewed and accepted the entire proposal.
 export async function propose(origin, identity, current, pins, changes) {
   check(
     Array.isArray(changes) && changes.length && changes.length <= 50,
@@ -143,5 +143,5 @@ export async function propose(origin, identity, current, pins, changes) {
     objects,
     pins,
   });
-  return { text, objects, sentences: preview.sentences.length };
+  return { text, objects, source: expected, sentences: preview.sentences.length };
 }

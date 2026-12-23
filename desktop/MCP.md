@@ -41,13 +41,13 @@ With a Neovim preview open, ask the client to “Use dsm_status, inspect the cur
 | `dsm_layout` | document | Rearrange the diagram with pins respected |
 | `dsm_fit` | document | Fit the diagram in the viewport |
 
-`document` is the opaque handle returned by status or open. Only RPC previews have handles. An ordinary file opened in the GUI cannot be inspected through these tools. Indexes start at zero. Use `occurrences` (default) or `shared` for the view. Start version at 1 and increment it on edits. Pass the most recent handle, the same view and `incremental: true` to retain positions. An open returns a new handle. Read status again if another tool has changed the preview. The editor protects dirty drawings. Opening a preview can replace a clean drawing.
+`document` is the opaque handle returned by status or open. RPC previews and ESDM YAML imports have handles. Standalone EGN drawings have no source mapping and cannot receive proposals. Indexes start at zero. Use `occurrences` (default) or `shared` for the view. Start version at 1 and increment it on edits. Pass the most recent handle, the same view and `incremental: true` to retain positions. An open returns a new handle. Read status again if another tool has changed the preview. The editor protects dirty drawings. Opening a preview can replace a clean drawing.
 
 The server accepts [MCP tool calls](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) and returns JSON as text. It has no path, save, arbitrary RPC or shell tool. Requests are serialized, with a 2 MiB input limit on both protocols. A timeout does not imply cancellation.
 
 ## Propose semantic changes
 
-Run `:DstPreview` on a standalone ESDM YAML buffer and call `dsm_inspect`. Use the current document handle and the returned UUIDs. The five individual tools each submit one proposal. Use `dsm_propose_changes` for several operations in one review.
+Use **File → Import ESDM YAML** in Egon or run `:DstPreview` on a standalone ESDM YAML buffer. Call `dsm_status` and `dsm_inspect`. The `reviewIn` field identifies the review surface. Use the current document handle and the returned UUIDs. The five individual tools each submit one proposal. Use `dsm_propose_changes` for several operations in one review.
 
 | Tool | Arguments in addition to document |
 | --- | --- |
@@ -75,7 +75,14 @@ Example arguments for a batch follow. Replace placeholders with values from one 
 
 All existing targets refer to the inspected version. Added sentences use final actor names and are appended in request order. The server validates the batch on a copy, including scope and pin matching. Only one pending proposal is allowed per preview. Use `:DstReview` in Neovim, then `:DstApply` or `:DstReject`. Opening the diff consumes the pending proposal. Refreshing the source invalidates it. A changed diagram prevents acceptance. No MCP tool can approve the diff or save the source. For a preview opened with `dsm_open` by this MCP session, the tools instead return a dry run with candidate YAML and `queued: false`.
 
-## Read-only access from ChatGPT
+## Review in Egon
+
+For desktop imports a dialog shows changed fields with one-based list positions and the full proposed YAML. Reject or Escape discards the proposal. Apply changes replaces the in-memory diagram, resets undo history, and issues a fresh handle. Use Export ESDM YAML to write a copy. The original source file stays untouched. Save the diagram and layout separately. If a manual semantic edit blocks proposals, export and reimport the edited YAML before requesting another one.
+
+## Access from ChatGPT
+
+Use `--mcp-proposals` for two read tools and six proposal tools. This mode cannot open a document, control layout, approve proposals or write files. After changing modes restart the tunnel client and refresh the custom MCP server in ChatGPT. Restart the GUI after installing a new version, then start Local JSON-RPC. Authorized callers can inspect ESDM imports while this is enabled.
+
 
 Use `--mcp-read-only` in place of `--mcp` to expose only `dsm_status` and `dsm_inspect`. This still shares the current preview's content with authorized callers. Use a private workspace and stop Local JSON-RPC when done.
 
@@ -87,7 +94,7 @@ OpenAI's [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secur
 
 Follow [ChatGPT connection setup](https://developers.openai.com/plugins/deploy/connect-chatgpt) for the workspace. Keep credentials outside the repository. Avoid replacing a running plugin's main binding. The [tunnel client configuration](https://github.com/openai/tunnel-client/blob/main/docs/configuration.md) also supports named channels. The local proxy test checks an extra channel. It does not establish that the hosted ChatGPT connector can choose that channel.
 
-Run `TUNNEL_CLIENT=/path/to/tunnel-client node desktop/tunnel-smoke.mjs` from the repository root with the installed app. This launches only a temporary loopback proxy with an empty HOME. It uses two local test processes, verifies the full and read-only catalogs and checks that the latter rejects a layout call.
+Run `TUNNEL_CLIENT=/path/to/tunnel-client node desktop/tunnel-smoke.mjs` from the repository root with the installed app. This launches only a temporary loopback proxy with an empty HOME. It uses three local test processes, verifies the full, proposal and read-only catalogs and checks that the latter rejects a layout call.
 
 ## Local checks
 

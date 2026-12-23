@@ -28,6 +28,7 @@
 - [x] Run a [Codex modelling experiment](MCP.md#codex-modelling-experiment) with a traced actor rename and activity label edit on a preview copy.
 - [x] Review and apply semantic edits to a standalone Neovim YAML buffer with conflict detection and undo.
 - [x] Propose UUID-targeted semantic changes over MCP and accept or reject them through Neovim.
+- [x] Review MCP proposals on desktop ESDM imports in Egon and restrict the tunnel to inspection and proposals.
 - [x] Test read-only DSM access with a loopback tunnel proxy.
 - [ ] Verify the hosted ChatGPT connection in an authorized workspace.
 - [ ] Coordinate source-preserving DST edits and cross-revision identity with ESDM-LinkML.

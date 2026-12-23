@@ -56,4 +56,4 @@ export function proposeChanges(
   current: unknown,
   pins: Set<string>,
   changes: unknown,
-): Promise<{ text: string; objects: unknown[]; sentences: number }>;
+): Promise<{ text: string; objects: unknown[]; source: unknown; sentences: number }>;

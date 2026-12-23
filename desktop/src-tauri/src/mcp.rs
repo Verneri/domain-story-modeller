@@ -116,12 +116,12 @@ fn tools() -> Vec<Tool> {
         ("dsm_select","story.select","Highlight a zero-based sentence in source order.",step,&[]),
         ("dsm_replay","story.replay","Highlight a zero-based step in sequence order.",step,&[]),
         ("dsm_layout","story.layout","Rearrange the preview respecting pinned nodes. Undoable.",doc,&[]),
-        ("dsm_add_sentence","story.propose","Propose appending one ESDM sentence. Neovim review required. Own MCP previews return a dry run.", &["document","sentence"],&[]),
+        ("dsm_add_sentence","story.propose","Propose appending one ESDM sentence. Local review required in Egon or Neovim. Own MCP previews return a dry run.", &["document","sentence"],&[]),
         ("dsm_rename_actor","story.propose","Propose an actor rename by UUID, including its references.", &["document","actor","name"],&[]),
         ("dsm_change_label","story.propose","Propose changing an edge label by UUID. Empty removes the label.", &["document","edge","label"],&[]),
         ("dsm_reconnect","story.propose","Propose reconnecting one edge endpoint to a node. Use UUIDs from inspect.", &["document","edge","side","node"],&[]),
         ("dsm_delete_sentence","story.propose","Propose deleting the entire sentence by UUID, including its annotations.", &["document","sentenceId"],&[]),
-        ("dsm_propose_changes","story.propose","Submit a single batch for :DstReview. Use UUIDs from dsm_inspect. Own MCP previews return YAML only.", &["document","changes"],&[]),
+        ("dsm_propose_changes","story.propose","Submit a single batch for local review in Egon or Neovim. Use UUIDs from dsm_inspect. Own MCP previews return YAML only.", &["document","changes"],&[]),
         ("dsm_fit","editor.fit","Fit the preview to the viewport.",doc,&[]),
     ].into_iter().map(|(name,method,description,required,optional)|Tool{name,method,description,required,optional}).collect()
 }
@@ -189,9 +189,17 @@ impl Tool {
     }
 }
 
+#[derive(Default, PartialEq)]
+enum Access {
+    #[default]
+    Read,
+    Propose,
+    Full,
+}
+
 #[derive(Default)]
 struct Server {
-    read_only: bool,
+    access: Access,
     negotiated: bool,
     ready: bool,
     owned: Option<String>,
@@ -204,7 +212,9 @@ fn error(id: &Value, code: i32, message: &str) -> Value {
 impl Server {
     fn available(&self) -> impl Iterator<Item = Tool> + '_ {
         tools().into_iter().filter(|tool| {
-            !self.read_only || matches!(tool.method, "editor.status" | "story.inspect")
+            self.access == Access::Full
+                || (self.access == Access::Propose && tool.method == "story.propose")
+                || matches!(tool.method, "editor.status" | "story.inspect")
         })
     }
 
@@ -227,7 +237,7 @@ impl Server {
         let invalid = || Some(error(id, -32602, "Invalid parameters"));
         let result = match method {
             "ping" => json!({}),
-            "initialize" if !self.negotiated || self.read_only => {
+            "initialize" if !self.negotiated || self.access != Access::Full => {
                 let Some(version) = params["protocolVersion"].as_str() else {
                     return invalid();
                 };
@@ -294,9 +304,13 @@ impl Server {
     }
 }
 
-pub fn run(read_only: bool) -> io::Result<()> {
+pub fn run(mode: &str) -> io::Result<()> {
     let mut server = Server {
-        read_only,
+        access: match mode {
+            "--mcp" => Access::Full,
+            "--mcp-proposals" => Access::Propose,
+            _ => Access::Read,
+        },
         ..Server::default()
     };
     let mut input = io::stdin().lock();
@@ -330,7 +344,7 @@ mod tests {
     #[test]
     fn read_only_denies_unlisted_calls() {
         let mut server = Server {
-            read_only: true,
+            access: Access::Read,
             ready: true,
             ..Server::default()
         };
@@ -343,7 +357,10 @@ mod tests {
     }
     #[test]
     fn handshake_and_tool_boundaries() {
-        let mut server = Server::default();
+        let mut server = Server {
+            access: Access::Full,
+            ..Server::default()
+        };
         let request = |method: &str, params: Value| json!({"jsonrpc":"2.0","id":"a","method":method,"params":params});
         let list = request("tools/list", json!({}));
         assert_eq!(

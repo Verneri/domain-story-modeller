@@ -22,6 +22,8 @@ const proxy = spawn(
     `command='${binary}' --mcp,channel=main`,
     "--mcp-command",
     `command='${binary}' --mcp-read-only,channel=dsm`,
+    "--mcp-command",
+    `command='${binary}' --mcp-proposals,channel=review`,
   ],
   {
     env: {
@@ -59,7 +61,7 @@ try {
     assert(response.ok, text);
     return JSON.parse(text);
   }
-  for (const path of ["", "/dsm"]) {
+  for (const path of ["", "/dsm", "/review"]) {
     const init = await rpc(path, "initialize", {
       protocolVersion: "2025-11-25",
       capabilities: {},
@@ -73,7 +75,30 @@ try {
     const list = await rpc(path, "tools/list");
     assert(list.result, JSON.stringify(list));
     const names = list.result.tools.map((t) => t.name);
-    if (path) assert.deepEqual(names, ["dsm_status", "dsm_inspect"]);
+    if (path === "/review") {
+      assert.deepEqual(
+        names.sort(),
+        [
+          "dsm_status",
+          "dsm_inspect",
+          "dsm_add_sentence",
+          "dsm_change_label",
+          "dsm_rename_actor",
+          "dsm_reconnect",
+          "dsm_delete_sentence",
+          "dsm_propose_changes",
+        ].sort(),
+      );
+      for (const [name, args] of [
+        ["dsm_open", { text: "test", version: 1 }],
+        ["dsm_layout", { document: "test" }],
+        ["dsm_apply", { document: "test" }],
+        ["dsm_save", { document: "test" }],
+      ]) {
+        const denied = await rpc(path, "tools/call", { name, arguments: args });
+        assert.equal(denied.error?.code, -32602);
+      }
+    } else if (path) assert.deepEqual(names, ["dsm_status", "dsm_inspect"]);
     else assert.equal(names.length, 13);
     console.log(path || "/main", names.length, "tools");
   }

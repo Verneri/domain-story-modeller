@@ -20,7 +20,7 @@ function smoke(fixture) {
     }),
   );
 
-  window.runEditorSmokeTest = (editor, documents) => {
+  window.runEditorSmokeTest = (editor, documents, rpc) => {
     setTimeout(async () => {
       try {
         if (sessionStorage.getItem("recover")) {
@@ -33,6 +33,89 @@ function smoke(fixture) {
           check(
             document.querySelector("#canvas .djs-connection"),
             "recovered diagram",
+          );
+          const yaml = `apiVersion: schema.esdm.io/domain-storytelling/v1
+kind: domain-story
+scope: {domain: kirjasto}
+name: testi
+sentences:
+  - sequenceNumber: 1
+    edges:
+      - from: {actor: asiakas}
+        to: {workObject: varaus}
+        label: tekee
+`;
+          await documents.run("occurrences", async (command) =>
+            command === "confirm_changes"
+              ? "discard"
+              : ["testi.esdm.yaml", yaml],
+          );
+          const call = async (method, params = {}) =>
+            (await rpc.reply({ method, params })).result;
+          const status = await call("editor.status");
+          check(status.reviewIn === "Egon", "missing desktop preview");
+          const params = {
+            document: status.document,
+            changes: [
+              {
+                op: "add_sentence",
+                sentence: {
+                  sequenceNumber: 2,
+                  edges: [
+                    {
+                      from: { actor: "asiakas" },
+                      to: { workObject: "kirja" },
+                      label: "tilaa",
+                    },
+                  ],
+                },
+              },
+            ],
+          };
+          const propose = async () =>
+            check(
+              (await call("story.propose", params))?.queued,
+              "desktop proposal",
+            );
+          const originalImport = JSON.stringify(editor.snapshot());
+          await propose();
+          check(
+            document
+              .querySelector("#dsm-review section")
+              .textContent.includes("tilaa"),
+            "diff",
+          );
+          check(!(await call("story.propose", params)), "pending proposal");
+          document.querySelector("#dsm-review [value=reject]").click();
+          check(
+            JSON.stringify(editor.snapshot()) === originalImport,
+            "reject changed story",
+          );
+          await propose();
+          document.querySelector("#dsm-review [value=apply]").click();
+          await waitFor(() => !documents.isBusy, "apply pending");
+          const updated = await call("editor.status");
+          check(
+            updated.document !== status.document && updated.dirty,
+            "apply must refresh and mark dirty",
+          );
+          check(
+            (await call("story.inspect", { document: updated.document }))
+              .sentences.length === 2,
+            "applied sentence",
+          );
+          check(!(await call("story.propose", params)), "stale handle");
+          params.document = updated.document;
+          params.changes[0].sentence.sequenceNumber = 3;
+          params.changes[0].sentence.edges[0].to.workObject = "kuitti";
+          await propose();
+          editor.rename("Local edit");
+          document.querySelector("#dsm-review [value=apply]").click();
+          await waitFor(() => !documents.isBusy, "conflict check");
+          check(
+            editor.title() === "Local edit" &&
+              (await call("editor.status")).document === updated.document,
+            "stale proposal overwrote manual changes",
           );
           document.title = "SMOKE: passed";
           return;

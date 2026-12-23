@@ -59,6 +59,10 @@ In Markdown (.md or .markdown), place the cursor inside a fenced `dst` block. Ba
 
 Neovim maps the returned source index to the original DST line with `sourceMap["/sentences/<index>"].line + 1` plus the opening delimiter’s line number for embedded input. Column ranges are unused. The desktop source dialog refers to generated JSON for this input. The export produces an ESDM copy and does not rewrite DST syntax. Editing is one-way from Neovim to DSM.
 
+## Desktop review
+
+A local ESDM YAML import publishes a handle with `reviewIn: "Egon"` while RPC is active. A queued `story.propose` request opens a local [review dialog](MCP.md#review-in-egon). Only the desktop can apply it. Acceptance invalidates the old handle. Standalone Neovim YAML previews report `reviewIn: "Neovim"` and retain their existing flow.
+
 ## Protocol
 
 The macOS server listens only on 127.0.0.1 with an OS-assigned TCP port. It creates a mode 0600 file at `~/Library/Application Support/io.github.verneri.domain-story-modeller/rpc-<pid>.json` containing `port` and a random `token`. Treat the token as private. Other processes running as your user can also read this file. Neovim looks for a single running instance. Stop extra sessions if needed.

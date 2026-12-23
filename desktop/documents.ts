@@ -86,6 +86,27 @@ export class Documents {
   private readonly changes = inject(DesktopChanges);
   readonly file = this.changes.file.asReadonly();
   private busy = false;
+  onDesktopImport?: () => void;
+
+  async applyProposal(text: string, objects: unknown[]) {
+    const origin = this.changes.origin;
+    if (!origin || this.busy) throw Error('Editor unavailable');
+    this.busy = true;
+    try {
+      await this.importText(
+        origin.filename,
+        text,
+        origin.view,
+        this.serialize(),
+        this.changes.generation,
+        true,
+        objects,
+      );
+      this.onDesktopImport?.();
+    } finally {
+      this.busy = false;
+    }
+  }
   private readonly modeler = inject(ModelerService);
 
   async run(action: Action, invoke: Invoke): Promise<string | void> {
@@ -167,6 +188,7 @@ export class Documents {
         const result = await invoke<[string, string] | null>('open_esdm');
         if (!result) return;
         await this.importText(result[0], result[1], action, before, generation);
+        this.onDesktopImport?.();
         const filename = result[0];
         return (
           'Imported ' +

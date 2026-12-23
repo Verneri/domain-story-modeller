@@ -15,7 +15,11 @@ import {
 } from './documents';
 
 interface Host extends Window {
-  runEditorSmokeTest?: (editor: EditorAdapter, documents: Documents) => void;
+  runEditorSmokeTest?: (
+    editor: EditorAdapter,
+    documents: Documents,
+    rpc: EditorRpc,
+  ) => void;
   __TAURI__?: {
     core: { invoke: Invoke };
     event: {
@@ -97,7 +101,7 @@ appConfig.providers.push(
           });
         });
         await tauri.core.invoke('documents_ready');
-        host.runEditorSmokeTest?.(editor, documents);
+        host.runEditorSmokeTest?.(editor, documents, rpc);
       };
     },
   },
