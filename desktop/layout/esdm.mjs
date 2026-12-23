@@ -1,3 +1,4 @@
+import { planStructure, applyStructure } from "./structure.mjs";
 import { parseDocument, LineCounter } from "yaml";
 import { fullLayout } from "./layout.mjs";
 
@@ -150,19 +151,20 @@ export function exportStory({ text, view, baseline, trace }, current) {
     );
   }
   const live = new Map(current.businessObjects.map((o) => [o.id, o]));
-  check(
-    live.size === current.businessObjects.length &&
-      live.size === baseline.businessObjects.length,
-    "elements added or removed",
-  );
+  check(live.size === current.businessObjects.length, "duplicate element ID");
+  const doc = parseDocument(text);
+  const expected = doc.toJS({ maxAliasCount: 0 });
+  const plan = planStructure({ baseline, trace }, live, expected, check);
+  const originalById = new Map(baseline.businessObjects.map((o) => [o.id, o]));
   const edits = [];
   const nodes = new Map();
   const names = new Set();
   const implicit = new Set();
   const sentenceOf = (path) => path.split("/")[2];
   const occurrence = (id, scope) => JSON.stringify([id, scope]);
-  const pairs = baseline.businessObjects.map((before) => {
-    const after = live.get(before.id);
+  const pairs = current.businessObjects.map((after) => {
+    const before = originalById.get(after.id);
+    if (!before) return { before: after, after, refs: [] };
     check(
       after &&
         before.type === after.type &&
@@ -179,9 +181,7 @@ export function exportStory({ text, view, baseline, trace }, current) {
     if (before.source) continue;
     const actor = before.type.startsWith("domainStory:actor");
     const kind = actor ? "actor" : "workObject";
-    const scopes = new Set(
-      refs.map(({ path }) => (actor ? "story" : sentenceOf(path))),
-    );
+    const scopes = actor ? new Set(["story"]) : plan.scopes.get(before.id);
     const changed = before.name !== after.name;
     check(
       typeof after.name === "string" && /^[a-z][a-z0-9-]*$/.test(after.name),
@@ -201,7 +201,10 @@ export function exportStory({ text, view, baseline, trace }, current) {
       names.add(key);
     }
     for (const scope of scopes) {
-      if (!declarations.some(({ path }) => actor || sentenceOf(path) === scope))
+      if (
+        refs.length &&
+        !declarations.some(({ path }) => actor || sentenceOf(path) === scope)
+      )
         implicit.add(occurrence(before.id, scope));
     }
     if (changed)
@@ -211,12 +214,12 @@ export function exportStory({ text, view, baseline, trace }, current) {
       kind,
       scopes,
       name: after.name,
-      originalName: before.name,
     });
   }
 
   for (const { before, after, refs } of pairs) {
     if (!before.source) continue;
+    if (!refs.length) continue;
     const path = refs[0].path;
     check(
       (before.number ?? null) === (after.number ?? null),
@@ -234,17 +237,17 @@ export function exportStory({ text, view, baseline, trace }, current) {
         "work object belongs to a different sentence",
       );
       implicit.delete(occurrence(after[key], scope));
-      const original = nodes.get(before[key]);
+      const original = originalById.get(before[key]);
       check(original, "unknown original endpoint");
-      if (original.kind !== target.kind) {
+      if (
+        original.type.startsWith("domainStory:actor") !==
+        (target.kind === "actor")
+      ) {
         edits.push({
           path: path + "/" + side,
           value: { [target.kind]: target.name },
         });
-      } else if (
-        before[key] !== after[key] ||
-        target.name !== original.originalName
-      ) {
+      } else if (before[key] !== after[key] || target.name !== original.name) {
         edits.push({
           path: path + "/" + side + "/" + target.kind,
           value: target.name,
@@ -256,13 +259,19 @@ export function exportStory({ text, view, baseline, trace }, current) {
       edits.push({ path: path + "/label", value: after.name || undefined });
     }
   }
+  for (const [id, sentence] of plan.assigned) {
+    const edge = live.get(id);
+    for (const endpoint of [edge.source, edge.target]) {
+      const scope =
+        nodes.get(endpoint).kind === "actor" ? "story" : sentence.index;
+      implicit.delete(occurrence(endpoint, scope));
+    }
+  }
   check(
     !implicit.size,
     "reconnecting would remove the last reference to an undeclared node",
   );
-  if (!edits.length) return text;
-  const doc = parseDocument(text);
-  const expected = doc.toJS({ maxAliasCount: 0 });
+  if (!plan.changed && !edits.length) return text;
   for (const { path, value } of edits) {
     const keys = path.slice(1).split("/");
     const field = keys.at(-1);
@@ -275,6 +284,7 @@ export function exportStory({ text, view, baseline, trace }, current) {
       parent[field] = value;
     }
   }
+  if (plan.changed) applyStructure(plan, doc, expected, check);
   const result = doc.toString({ lineWidth: 0 });
   check(
     JSON.stringify(project(result, view).source) === JSON.stringify(expected),

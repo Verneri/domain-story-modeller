@@ -12,7 +12,8 @@
 - [ ] Support multi-document YAML and visual representation of ESDM groups and annotations.
 - [x] [Export a new YAML copy](README.md#export-an-edited-esdm-copy) after actor and activity label edits. Check source structure and reject ambiguous or unsupported changes.
 - [x] Export sentence-scoped work object renames and reconnected endpoints with scope and implicit reference checks.
-- [ ] Integrate ESDM validation and support additions, deletions and cross-revision identity.
+- [x] Export actor, work object, arrow and sentence additions and deletions when the sentence is unambiguous. Test structural round trips in both views.
+- [ ] Integrate ESDM validation, explicit sentence selection for ambiguous arrows and cross-revision identity.
 - [x] Test [separate layout files and pinned nodes](README.md#layout-menu-on-the-experiment-branch) in the Tauri experiment. Place new nodes around saved positions on load.
 - [ ] Evaluate layout file identity across views and revisions, including partially matching IDs.
 - [ ] Agree on a shared story graph and conversion fixtures with ESDM-LinkML. See [the proposed engine and client design](SHARED-MODEL.md).

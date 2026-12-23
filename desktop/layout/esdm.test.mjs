@@ -104,6 +104,26 @@ if (process.env.DSM_ESDM_EXPERIMENT_013) {
           "lähettää: testin";
         const edited = project(exportStory(origin, current), view);
         assert.equal(edited.trace.size, trace.size);
+        const sequence =
+          Math.max(...source.sentences.map((s) => s.sequenceNumber)) + 1;
+        const extended = structuredClone(baseline);
+        extended.businessObjects.push(
+          newActor,
+          newObject,
+          activity("test-edge", "courier", "box", sequence, "delivers"),
+        );
+        const copy = exportStory(origin, extended);
+        const roundtrip = change(copy, view, (objects) => {
+          const ids = new Set(
+            objects
+              .filter((o) => ["courier", "box"].includes(o.name))
+              .map((o) => o.id),
+          );
+          for (let i = objects.length - 1; i >= 0; i--)
+            if (ids.has(objects[i].id) || ids.has(objects[i].source))
+              objects.splice(i, 1);
+        });
+        assert.deepEqual(project(roundtrip, view).source, source, file);
         const { nodes, edges } = capture(objects, new Set());
         const refs = edges.map((edge) => trace.get(edge.id)[0].path);
         const expected = source.sentences.flatMap((s, i) =>
@@ -270,3 +290,112 @@ if (process.env.DSM_ESDM_EXPERIMENT_013) {
     }
   });
 }
+
+const newActor = {
+  id: "courier",
+  type: "domainStory:actorPerson",
+  name: "courier",
+};
+const newObject = {
+  id: "box",
+  type: "domainStory:workObjectDocument",
+  name: "box",
+};
+const activity = (id, source, target, number, name = "") => ({
+  id,
+  type: "domainStory:activity",
+  name,
+  source,
+  target,
+  number,
+});
+function change(text, view, edit) {
+  const { story: baseline, trace } = project(text, view);
+  const current = structuredClone(baseline);
+  edit(current.businessObjects);
+  return exportStory({ text, view, baseline, trace }, current);
+}
+test("create and remove a complete sentence with an unnumbered continuation in both views", () => {
+  for (const view of ["shared", "occurrences"]) {
+    const added = change(yaml, view, (objects) => {
+      const buyer = objects.find((o) => o.name === "buyer");
+      objects.push(
+        newActor,
+        newObject,
+        activity("a", "courier", "box", 8, "delivers"),
+        activity("b", "box", buyer.id),
+      );
+    });
+    const { source } = project(added, view);
+    assert.deepEqual(source.sentences[2], {
+      sequenceNumber: 8,
+      workObjects: [{ name: "box" }],
+      edges: [
+        {
+          from: { actor: "courier" },
+          to: { workObject: "box" },
+          label: "delivers",
+        },
+        { from: { workObject: "box" }, to: { actor: "buyer" } },
+      ],
+    });
+    const removed = change(added, view, (objects) => {
+      const ids = new Set(
+        objects
+          .filter((o) => ["courier", "box"].includes(o.name))
+          .map((o) => o.id),
+      );
+      for (let i = objects.length - 1; i >= 0; i--)
+        if (
+          [objects[i].id, objects[i].source, objects[i].target].some((id) =>
+            ids.has(id),
+          )
+        )
+          objects.splice(i, 1);
+    });
+    assert.deepEqual(project(removed, view).source, project(yaml, view).source);
+  }
+});
+test("a local occurrence resolves an existing parallel sentence and excludes its sibling", () => {
+  const view = "occurrences";
+  const updated = change(yaml, view, (objects) => {
+    const last = objects.at(-1);
+    objects.push(newObject, activity("more", last.target, "box", 7, "packs"));
+  });
+  const { source } = project(updated, view);
+  assert.deepEqual(
+    source.sentences[0],
+    project(yaml, view).source.sentences[0],
+  );
+  assert.deepEqual(source.sentences[1].workObjects, [{ name: "box" }]);
+  assert.equal(source.sentences[1].edges.length, 2);
+});
+test("refuse ambiguous additions, isolated objects, unsupported shapes and the final sentence deletion", () => {
+  for (const edit of [
+    (a) => a.push(newObject),
+    (a) => a.push({ ...newActor, type: "domainStory:group" }),
+    (a) => a.push(activity("x", a[0].id, a[2].id, 7)),
+    (a) => a.push(activity("x", a[0].id, a[2].id)),
+    (a) => a.push(activity("x", a[0].id, "absent", 8)),
+    (a) => a.push(activity("x", a[0].id, a[1].id, 8)),
+    (a) => a.splice(0),
+  ])
+    assert.throws(() => change(yaml, "occurrences", edit), /Cannot export/);
+});
+test("remove a declaration and adjacent arrows without shifting later edits", () => {
+  const view = "occurrences";
+  const text = yaml.replace("actors: [", "actors: [{name: buyer}, ");
+  const output = change(text, view, (a) => {
+    const buyer = a.find((o) => o.name === "buyer");
+    a.splice(
+      a.findIndex((o) => o.target === buyer.id),
+      1,
+    );
+    a.splice(a.indexOf(buyer), 1);
+    a.at(-1).name = "changed";
+  });
+  const { source } = project(output, view);
+  assert.equal(source.sentences[0].edges.length, 1);
+  assert.equal(source.sentences[1].edges[0].label, "changed");
+  assert.deepEqual(source.actors, [{ name: "seller", groups: ["office"] }]);
+});

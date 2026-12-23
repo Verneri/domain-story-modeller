@@ -91,3 +91,12 @@ DSM_ESDM_TEST_FILE="$experiment/supplier-led-project-initiative.esdm.yaml" npm -
 ```
 
 The optional Node test checks a work object rename in sentence 44 of work-item-rejection against the entire original story, including annotations on the other occurrences. It processes both views of the stories in the experiment root, variants and process directories. The [Tauri test](esdm-smoke.js) replaces the YAML picker and source dialog with test data, checks both rendered projections, saves an EGN copy, reimports the YAML, restores a pinned position from disk and verifies that a failed import leaves the drawing intact. It also exports a layout-only copy, edits an actor and a label, reconnects a continuation to another actor, renames a work object in the occurrence view, writes a new YAML file and reimports the edited contents in both views. The test substitutes temporary paths for the export dialog. It does not exercise Finder or write to the source repository.
+
+
+## Structural YAML edits
+
+[The structural edit planner](structure.mjs) resolves incoming and outgoing endpoints against the imported sentence indexes. Existing edges keep their source paths. New arrows use a positive number or a work object whose sentence can be resolved. A fresh number creates one new sentence. This convention cannot express a second new parallel sentence with that number. The planner rejects ambiguous assignments, conflicting scopes and disconnected new work objects.
+
+The exporter applies changes to the original document before removing list entries in descending index order. Optional lists disappear when emptied. Unchanged sentence numbers and the relative order of surviving source entries are preserved. New sentences are appended in ascending order of their numbers. After a structural edit, reimport the exported copy before relying on its new source locations.
+
+The optional experiment 013 test adds a courier, a box and a numbered activity, exports the new sentence, then removes all three from the reimported graph. It compares the entire parsed result to the original source for every story in both views. The Tauri test performs the same operation on a small synthetic story via the editor's modeling commands.

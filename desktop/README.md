@@ -31,7 +31,10 @@ After importing YAML, use **File → Export ESDM YAML Copy…** and choose a new
 - Edit an activity label without changing its number. Clearing an existing label removes the field. Unchanged empty and absent labels stay distinct.
 - Rename a work object in **Sentence Occurrences** to update its declaration and references in that sentence. A shared node spanning several sentences cannot be renamed on export. A duplicate name within the same sentence also blocks export.
 - Reconnect an arrow to an existing actor or to a work object already present in the arrow’s sentence. Removing the last reference to an undeclared actor or work object would erase it from the source, so export stops in that case.
-- Changes to story properties, numbering, element types, additions and deletions still block export. Use EGN to keep those edits.
+- Add actors and work objects using lowercase ESDM names. Connect each new work object to a single sentence. A new numbered activity with an unused number creates a sentence at the end of the document. New arrows with that same number join it.
+- To extend an existing sentence, use its number or connect an unnumbered continuation to a work object that identifies the sentence. When several sentences have the same number, use a sentence-specific work object to distinguish them. Ambiguous new arrows block export.
+- Delete an arrow or node by removing it in the diagram. To delete a sentence, remove all its arrows and its work objects. Keep at least one sentence. Use Sentence Occurrences to remove a work object shared across sentences. Removing an element also removes its annotations and memberships from the exported copy.
+- Changes to story properties, existing activity numbers or element types still block export. Use EGN to keep those edits.
 - Visual edits stay in EGN or a separate layout file. YAML export leaves the EGN dirty flag alone.
 
 Without semantic edits the copy preserves the input text. After edits the YAML library may reformat the document. The exporter reparses it and checks the resulting structure against the intended edits. This check covers the supported projection and does not run the official ESDM linter. Renaming nodes can invalidate layout IDs on reimport.

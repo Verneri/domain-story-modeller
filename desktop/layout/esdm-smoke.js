@@ -126,6 +126,60 @@ function esdmSmoke(bytes) {
             "reimport edited YAML",
           );
         }
+        const openCopy = (input) =>
+          documents.run("occurrences", (cmd) =>
+            cmd === "confirm_changes"
+              ? "discard"
+              : ["structure.esdm.yaml", input],
+          );
+        await openCopy(`apiVersion: schema.esdm.io/domain-storytelling/v1
+kind: domain-story
+scope: {domain: orders}
+name: shipping
+sentences:
+  - sequenceNumber: 1
+    edges:
+      - from: {actor: sender}
+        to: {actor: recipient}
+        label: contacts
+`);
+        const model = window.egon.get("modeling");
+        const root = window.egon.get("canvas").getRootElement();
+        const create = (type, name, x) =>
+          model.createShape(
+            { type: "domainStory:" + type, name },
+            { x, y: 700 },
+            root,
+          );
+        const courier = create("actorPerson", "courier", 200);
+        const parcel = create("workObjectDocument", "parcel", 600);
+        const arrow = model.connect(courier, parcel, {
+          type: "domainStory:activity",
+        });
+        window.egon.get("commandStack").execute("element.updateLabel", {
+          element: arrow,
+          newLabel: "delivers",
+          newNumber: 2,
+        });
+        await documents.run("exportEsdm", invoke);
+        await openCopy(exported);
+        const objects = () => editor.snapshot().domainStory.businessObjects;
+        check(
+          objects().length === 6 &&
+            objects().some((o) => o.name === "delivers" && o.number === 2),
+          "add sentence",
+        );
+        const created = objects()
+          .filter((o) => ["courier", "parcel"].includes(o.name))
+          .map((o) => window.egon.get("elementRegistry").get(o.id));
+        window.egon.get("modeling").removeElements(created);
+        await documents.run("exportEsdm", invoke);
+        check(
+          !exported.includes("courier") &&
+            !exported.includes("parcel") &&
+            !exported.includes("sequenceNumber: 2"),
+          "delete sentence",
+        );
         const before = JSON.stringify(editor.snapshot());
         let rejected = false;
         try {
