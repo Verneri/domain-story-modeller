@@ -650,3 +650,65 @@ if (process.env.DSM_ESDM_EXPERIMENT_013) {
     }
   });
 }
+
+import { propose } from "./proposals.mjs";
+
+test("proposals target parallel sentences by UUID and never mutate the original", async () => {
+  const view = "occurrences";
+  const first = await importStory(yaml, view);
+  const baseline = JSON.parse(first.contents).domainStory;
+  const origin = { ...first, text: yaml, baseline, view };
+  const untouched = structuredClone(baseline);
+  const identity = first.identity;
+  const proposeBatch = (changes, pins = new Set()) =>
+    propose(origin, identity, baseline, pins, changes);
+  const label = {
+    op: "change_label",
+    edge: identity.elements.find((e) => e.kind === "edge" && e.sentence === 1)
+      .uuid,
+    label: "",
+  };
+  const drop = {
+    op: "delete_sentence",
+    sentenceId: identity.sentences[0].uuid,
+  };
+  const result = await proposeBatch([label, drop]);
+  const source = project(result.text, view).source;
+  assert.equal(source.sentences.length, 1);
+  assert(!Object.hasOwn(source.sentences[0].edges[0], "label"));
+  assert.deepEqual(source.actors, first.source.actors);
+  const object = identity.elements.find(
+    (e) => e.kind === "object" && e.sentence === 0,
+  );
+  await assert.rejects(proposeBatch([drop], new Set([object.id])), /pinned/);
+  await assert.rejects(proposeBatch([label, label]), /duplicate edit/);
+  await assert.rejects(
+    proposeBatch([label, { ...drop, sentenceId: identity.sentences[1].uuid }]),
+    /deleted sentence/,
+  );
+  await assert.rejects(
+    proposeBatch([
+      { op: "reconnect", edge: label.edge, side: "to", node: object.uuid },
+    ]),
+    /different sentence/,
+  );
+  await assert.rejects(
+    proposeBatch([
+      {
+        op: "add_sentence",
+        sentence: {
+          sequenceNumber: 8,
+          edges: [
+            {
+              from: { actor: "seller" },
+              to: { actor: "buyer" },
+              unknown: true,
+            },
+          ],
+        },
+      },
+    ]),
+    /unexpected property/,
+  );
+  assert.deepEqual(baseline, untouched);
+});

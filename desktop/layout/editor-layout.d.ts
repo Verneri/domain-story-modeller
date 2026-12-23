@@ -49,3 +49,11 @@ export function exportEsdm(
   origin: ImportedStory,
   current: unknown,
 ): Promise<string>;
+
+export function proposeChanges(
+  origin: ImportedStory,
+  identity: IdentityIndex,
+  current: unknown,
+  pins: Set<string>,
+  changes: unknown,
+): Promise<{ text: string; objects: unknown[]; sentences: number }>;

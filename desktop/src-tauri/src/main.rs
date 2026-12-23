@@ -112,8 +112,12 @@ fn route_close(app: &AppHandle) -> bool {
 
 fn main() {
     #[cfg(target_os = "macos")]
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mcp")) {
-        if let Err(error) = mcp::run() {
+    if let Some(mode @ ("--mcp" | "--mcp-read-only")) = std::env::args_os()
+        .nth(1)
+        .as_deref()
+        .and_then(|s| s.to_str())
+    {
+        if let Err(error) = mcp::run(mode == "--mcp-read-only") {
             eprintln!("MCP stdio: {error}");
             std::process::exit(1);
         }

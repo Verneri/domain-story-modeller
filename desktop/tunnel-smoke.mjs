@@ -1,0 +1,89 @@
+// Local in-memory tunnel only. No hosted tunnel ID, secret or running editor.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
+const binary =
+  process.env.DSM_MCP_BINARY ||
+  "/Applications/Domain Story Modeller.app/Contents/MacOS/domain-story-modeller";
+assert(!/['\n,]/.test(binary));
+const proxy = spawn(
+  process.env.TUNNEL_CLIENT || "tunnel-client",
+  [
+    "dev",
+    "proxy",
+    "--duration",
+    "25s",
+    "--print-json",
+    "--mcp-command",
+    `command='${binary}' --mcp,channel=main`,
+    "--mcp-command",
+    `command='${binary}' --mcp-read-only,channel=dsm`,
+  ],
+  {
+    env: {
+      PATH: process.env.PATH,
+      HOME: mkdtempSync(join(tmpdir(), "dsm-tunnel-")),
+      MCP_STDIO_SEND_INITIALIZED_NOTIFICATION: "true",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  },
+);
+const done = once(proxy, "exit");
+let log = "";
+proxy.stderr.on("data", (chunk) => (log = (log + chunk).slice(-2000)));
+try {
+  let info = "";
+  for await (const line of createInterface({ input: proxy.stdout })) {
+    info += line;
+    if (line.trim().endsWith("}")) break;
+  }
+  assert(info, log);
+  const { mcp_url: url } = JSON.parse(info);
+  assert.equal(new URL(url).hostname, "127.0.0.1");
+  let id = 0;
+  async function rpc(path, method, params = {}) {
+    const response = await fetch(url + path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+      signal: AbortSignal.timeout(6000),
+    });
+    const text = await response.text();
+    assert(response.ok, text);
+    return JSON.parse(text);
+  }
+  for (const path of ["", "/dsm"]) {
+    const init = await rpc(path, "initialize", {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "dsm-test", version: "1" },
+    });
+    assert.equal(
+      init.result?.serverInfo.name,
+      "domain-story-modeller",
+      JSON.stringify(init),
+    );
+    const list = await rpc(path, "tools/list");
+    assert(list.result, JSON.stringify(list));
+    const names = list.result.tools.map((t) => t.name);
+    if (path) assert.deepEqual(names, ["dsm_status", "dsm_inspect"]);
+    else assert.equal(names.length, 13);
+    console.log(path || "/main", names.length, "tools");
+  }
+  const denied = await rpc("/dsm", "tools/call", {
+    name: "dsm_layout",
+    arguments: { document: "test" },
+  });
+  assert.equal(denied.error?.code, -32602);
+  console.log("Read-only tunnel rejected layout");
+} finally {
+  proxy.kill();
+  await done;
+}

@@ -120,6 +120,10 @@ local function sync(s)
       M.stop()
       return notify(err or {message = 'Editor changed. Live preview stopped.'})
     end
+    if type(result.proposal) == 'string' and s.notified ~= result.proposal then
+      s.notified = result.proposal
+      vim.notify('MCP proposal ready. Run :DstReview to inspect it.')
+    end
     if select then
       s.index, s.arrow = index, nil
     elseif api.nvim_win_get_cursor(0)[1] == line then
@@ -169,7 +173,7 @@ local function refresh(s, approved)
     if not current() then return end
     sending = true
     M.request('story.open', {
-      text = document, view = s.view, version = version, document = state and state.document,
+      text = document, reviewable = not s.input.dst, view = s.view, version = version, document = state and state.document,
       incremental = approved ~= nil or (s.live and s.started) or false, review = approved,
     }, function(result, err)
       sending = false

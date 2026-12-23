@@ -1,6 +1,6 @@
 // Exercise the registered MCP executable via Codex's local app-server.
 // No model request or access to the user's running editor is needed.
-import { project, exportStory } from "./layout/esdm.mjs";
+import { project } from "./layout/esdm.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -74,7 +74,7 @@ env = { HOME = ${JSON.stringify(home)} }
     });
     assert.equal(data.length, 1);
     const tools = Object.keys(data[0].tools);
-    assert.equal(tools.length, 7, JSON.stringify(data[0].toolsError));
+    assert.equal(tools.length, 13, JSON.stringify(data[0].toolsError));
     console.log("Codex discovered", tools.join(", "));
     async function call(tool, args = {}) {
       const result = await request("mcpServer/tool/call", {
@@ -106,8 +106,18 @@ env = { HOME = ${JSON.stringify(home)} }
       story.elements.filter((e) => e.target === customer.id);
     assert.equal(incoming(before).length, 0);
     console.log("Two sentences, no incoming arrow for asiakas");
+    const view = "occurrences";
+    const addition = await call("dsm_add_sentence", {
+      document: first.document,
+      sentence: project(draft, view).source.sentences[2],
+    });
+    assert.equal(addition.queued, false);
+    assert.deepEqual(
+      project(addition.text, view).source,
+      project(draft, view).source,
+    );
     const { document } = await call("dsm_open", {
-      text: draft,
+      text: addition.text,
       version: 2,
       document: first.document,
       incremental: true,
@@ -132,18 +142,23 @@ env = { HOME = ${JSON.stringify(home)} }
     for (const index of [0, 1, 2])
       steps.push((await call("dsm_replay", { document, index })).number);
     assert.deepEqual(steps, [1, 2, 3]);
-    // Edit a detached diagram snapshot, then reapply the traced changes
-    // to the original source through the same exporter as the desktop GUI.
-    const view = "occurrences";
-    const baseline = project(draft, view).story;
-    baseline.businessObjects = after.elements;
-    const trace = new Map(after.elements.map((e) => [e.id, e.references]));
-    const edited = structuredClone(baseline);
-    edited.businessObjects.find((e) => e.name === "virkailija").name =
-      "kirjastonhoitaja";
-    edited.businessObjects.find((e) => e.name === "ilmoittaa").name =
-      "lähettää";
-    const yaml = exportStory({ text: draft, view, baseline, trace }, edited);
+    const proposal = await call("dsm_propose_changes", {
+      document,
+      changes: [
+        {
+          op: "rename_actor",
+          actor: after.elements.find((e) => e.name === "virkailija").uuid,
+          name: "kirjastonhoitaja",
+        },
+        {
+          op: "change_label",
+          edge: after.elements.find((e) => e.name === "ilmoittaa").uuid,
+          label: "lähettää",
+        },
+      ],
+    });
+    assert.equal(proposal.queued, false);
+    const yaml = proposal.text;
     const expected = project(text, view);
     assert.deepEqual(project(yaml, view).source, expected.source);
     const updated = await call("dsm_open", {

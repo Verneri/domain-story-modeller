@@ -42,7 +42,7 @@ export async function refreshLayout(objects, previous, links) {
     );
   if (!anchors.length) return { objects: await fullLayout(objects), pins };
   for (const edge of previous.objects) {
-    if (!edge.source) continue;
+    if (!edge.source || !edge.waypoints) continue;
     const id = links.get(edge.id);
     if (!id) continue;
     routes.set(id, {

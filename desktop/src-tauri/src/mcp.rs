@@ -116,6 +116,12 @@ fn tools() -> Vec<Tool> {
         ("dsm_select","story.select","Highlight a zero-based sentence in source order.",step,&[]),
         ("dsm_replay","story.replay","Highlight a zero-based step in sequence order.",step,&[]),
         ("dsm_layout","story.layout","Rearrange the preview respecting pinned nodes. Undoable.",doc,&[]),
+        ("dsm_add_sentence","story.propose","Propose appending one ESDM sentence. Neovim review required. Own MCP previews return a dry run.", &["document","sentence"],&[]),
+        ("dsm_rename_actor","story.propose","Propose an actor rename by UUID, including its references.", &["document","actor","name"],&[]),
+        ("dsm_change_label","story.propose","Propose changing an edge label by UUID. Empty removes the label.", &["document","edge","label"],&[]),
+        ("dsm_reconnect","story.propose","Propose reconnecting one edge endpoint to a node. Use UUIDs from inspect.", &["document","edge","side","node"],&[]),
+        ("dsm_delete_sentence","story.propose","Propose deleting the entire sentence by UUID, including its annotations.", &["document","sentenceId"],&[]),
+        ("dsm_propose_changes","story.propose","Submit a single batch for :DstReview. Use UUIDs from dsm_inspect. Own MCP previews return YAML only.", &["document","changes"],&[]),
         ("dsm_fit","editor.fit","Fit the preview to the viewport.",doc,&[]),
     ].into_iter().map(|(name,method,description,required,optional)|Tool{name,method,description,required,optional}).collect()
 }
@@ -124,6 +130,30 @@ fn schema(key: &str) -> Value {
     match key {
         "index" | "version" => json!({"type":"integer","minimum":0,"maximum":9007199254740991u64}),
         "view" => json!({"type":"string","enum":["occurrences","shared"]}),
+        "actor" | "edge" | "node" | "sentenceId" => json!({"type":"string","format":"uuid"}),
+        "label" => json!({"type":"string"}),
+        "side" => json!({"type":"string","enum":["from","to"]}),
+        "name" => json!({"type":"string","pattern":"^[a-z][a-z0-9-]*$"}),
+        "sentence" => {
+            let endpoint = json!({"type":"object","minProperties":1,"maxProperties":1,"additionalProperties":false,
+                "properties":{"actor":schema("name"),"workObject":schema("name")}});
+            json!({"type":"object","required":["sequenceNumber","edges"],"additionalProperties":false,
+                "properties":{"sequenceNumber":{"type":"integer","minimum":1},
+                "edges":{"type":"array","minItems":1,"items":{"type":"object","required":["from","to"],
+                "additionalProperties":false,"properties":{"from":endpoint,"to":endpoint,"label":schema("label")}}}}})
+        }
+        "changes" => {
+            let variants=tools().into_iter().filter(|t|t.method=="story.propose" && t.name!="dsm_propose_changes").map(|t|{
+                let mut properties=json!({"op":{"const":&t.name[4..]}});
+                let mut required=vec!["op"];
+                for field in &t.required[1..] {
+                    properties[*field]=schema(field);
+                    required.push(field);
+                }
+                json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
+            }).collect::<Vec<_>>();
+            json!({"type":"array","minItems":1,"maxItems":50,"items":{"oneOf":variants}})
+        }
         "incremental" => json!({"type":"boolean"}),
         _ => json!({"type":"string","minLength":1}),
     }
@@ -149,6 +179,10 @@ impl Tool {
                         "index" | "version" => v.as_u64().is_some_and(|n| n <= 9007199254740991),
                         "view" => v == "shared" || v == "occurrences",
                         "incremental" => v.is_boolean(),
+                        "changes" => v.as_array().is_some_and(|a| (1..=50).contains(&a.len())),
+                        "sentence" => v.is_object(),
+                        "side" => v == "from" || v == "to",
+                        "label" => v.is_string(),
                         _ => v.as_str().is_some_and(|s| !s.is_empty()),
                     }
             })
@@ -157,6 +191,7 @@ impl Tool {
 
 #[derive(Default)]
 struct Server {
+    read_only: bool,
     negotiated: bool,
     ready: bool,
     owned: Option<String>,
@@ -167,6 +202,12 @@ fn error(id: &Value, code: i32, message: &str) -> Value {
 }
 
 impl Server {
+    fn available(&self) -> impl Iterator<Item = Tool> + '_ {
+        tools().into_iter().filter(|tool| {
+            !self.read_only || matches!(tool.method, "editor.status" | "story.inspect")
+        })
+    }
+
     fn handle(&mut self, req: Value) -> Option<Value> {
         let id = &req["id"];
         let method = req["method"].as_str().unwrap_or("");
@@ -186,10 +227,11 @@ impl Server {
         let invalid = || Some(error(id, -32602, "Invalid parameters"));
         let result = match method {
             "ping" => json!({}),
-            "initialize" if !self.negotiated => {
+            "initialize" if !self.negotiated || self.read_only => {
                 let Some(version) = params["protocolVersion"].as_str() else {
                     return invalid();
                 };
+                self.ready = false;
                 self.negotiated = true;
                 let version = match version {
                     "2024-11-05" | "2025-03-26" | "2025-06-18" => version,
@@ -198,9 +240,11 @@ impl Server {
                 json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"domain-story-modeller","version":env!("CARGO_PKG_VERSION")}})
             }
             _ if !self.ready => return Some(error(id, -32002, "Initialize first")),
-            "tools/list" => json!({"tools":tools().iter().map(Tool::describe).collect::<Vec<_>>()}),
+            "tools/list" => {
+                json!({"tools":self.available().map(|t|t.describe()).collect::<Vec<_>>()})
+            }
             "tools/call" => {
-                let Some(tool) = tools().into_iter().find(|t| params["name"] == t.name) else {
+                let Some(tool) = self.available().find(|t| params["name"] == t.name) else {
                     return invalid();
                 };
                 let args = params
@@ -210,6 +254,19 @@ impl Server {
                 if !tool.valid(&args) {
                     return invalid();
                 }
+                let args = if tool.method == "story.propose" {
+                    let mut op = args;
+                    let document = op.as_object_mut().unwrap().remove("document").unwrap();
+                    let changes = if tool.name == "dsm_propose_changes" {
+                        op["changes"].take()
+                    } else {
+                        op["op"] = json!(&tool.name[4..]);
+                        json!([op])
+                    };
+                    json!({"document":document,"changes":changes,"dryRun":document.as_str()==self.owned.as_deref()})
+                } else {
+                    args
+                };
                 let opening = tool.method == "story.open";
                 let reply = if opening
                     && args.get("document").is_some()
@@ -237,8 +294,11 @@ impl Server {
     }
 }
 
-pub fn run() -> io::Result<()> {
-    let mut server = Server::default();
+pub fn run(read_only: bool) -> io::Result<()> {
+    let mut server = Server {
+        read_only,
+        ..Server::default()
+    };
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
     loop {
@@ -268,6 +328,20 @@ pub fn run() -> io::Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn read_only_denies_unlisted_calls() {
+        let mut server = Server {
+            read_only: true,
+            ready: true,
+            ..Server::default()
+        };
+        assert_eq!(
+            server.available().map(|t| t.name).collect::<Vec<_>>(),
+            ["dsm_status", "dsm_inspect"]
+        );
+        let reply=server.handle(json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"dsm_layout","arguments":{"document":"doc"}}})).unwrap();
+        assert_eq!(reply["error"]["code"], -32602);
+    }
+    #[test]
     fn handshake_and_tool_boundaries() {
         let mut server = Server::default();
         let request = |method: &str, params: Value| json!({"jsonrpc":"2.0","id":"a","method":method,"params":params});
@@ -288,7 +362,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-            7
+            13
         );
         for (name, args) in [
             ("dsm_status", json!({"token":"secret"})),

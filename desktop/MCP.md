@@ -45,9 +45,53 @@ With a Neovim preview open, ask the client to “Use dsm_status, inspect the cur
 
 The server accepts [MCP tool calls](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) and returns JSON as text. It has no path, save, arbitrary RPC or shell tool. Requests are serialized, with a 2 MiB input limit on both protocols. A timeout does not imply cancellation.
 
+## Propose semantic changes
+
+Run `:DstPreview` on a standalone ESDM YAML buffer and call `dsm_inspect`. Use the current document handle and the returned UUIDs. The five individual tools each submit one proposal. Use `dsm_propose_changes` for several operations in one review.
+
+| Tool | Arguments in addition to document |
+| --- | --- |
+| `dsm_add_sentence` | sentence containing sequenceNumber and edges with from, to and optional label |
+| `dsm_rename_actor` | actor UUID and new name |
+| `dsm_change_label` | edge UUID and label. An empty string clears an existing label |
+| `dsm_reconnect` | edge UUID, side (`from` or `to`) and destination node UUID |
+| `dsm_delete_sentence` | sentenceId UUID. This removes the whole sentence including local annotations |
+| `dsm_propose_changes` | changes array of 1–50 operations. Each op is a tool name without the dsm_ prefix |
+
+Example arguments for a batch follow. Replace placeholders with values from one inspection.
+
+```json
+{
+  "document": "<handle>",
+  "changes": [
+    {"op":"rename_actor","actor":"<actor UUID>","name":"librarian"},
+    {"op":"add_sentence","sentence":{"sequenceNumber":3,"edges":[
+      {"from":{"actor":"librarian"},"to":{"workObject":"notice"},"label":"sends"},
+      {"from":{"workObject":"notice"},"to":{"actor":"customer"}}
+    ]}}
+  ]
+}
+```
+
+All existing targets refer to the inspected version. Added sentences use final actor names and are appended in request order. The server validates the batch on a copy, including scope and pin matching. Only one pending proposal is allowed per preview. Use `:DstReview` in Neovim, then `:DstApply` or `:DstReject`. Opening the diff consumes the pending proposal. Refreshing the source invalidates it. A changed diagram prevents acceptance. No MCP tool can approve the diff or save the source. For a preview opened with `dsm_open` by this MCP session, the tools instead return a dry run with candidate YAML and `queued: false`.
+
+## Read-only access from ChatGPT
+
+Use `--mcp-read-only` in place of `--mcp` to expose only `dsm_status` and `dsm_inspect`. This still shares the current preview's content with authorized callers. Use a private workspace and stop Local JSON-RPC when done.
+
+OpenAI's [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) supports stdio. For a dedicated DSM tunnel, configure its main command as follows.
+
+```sh
+"/Applications/Domain Story Modeller.app/Contents/MacOS/domain-story-modeller" --mcp-read-only
+```
+
+Follow [ChatGPT connection setup](https://developers.openai.com/plugins/deploy/connect-chatgpt) for the workspace. Keep credentials outside the repository. Avoid replacing a running plugin's main binding. The [tunnel client configuration](https://github.com/openai/tunnel-client/blob/main/docs/configuration.md) also supports named channels. The local proxy test checks an extra channel. It does not establish that the hosted ChatGPT connector can choose that channel.
+
+Run `TUNNEL_CLIENT=/path/to/tunnel-client node desktop/tunnel-smoke.mjs` from the repository root with the installed app. This launches only a temporary loopback proxy with an empty HOME. It uses two local test processes, verifies the full and read-only catalogs and checks that the latter rejects a layout call.
+
 ## Local checks
 
-After a debug build run `npm --prefix desktop run smoke:mcp`. The [test](mcp-smoke.mjs) starts a separate stdio process, drives a hidden editor with a temporary session directory and exercises all seven tools. To check the packaged server against the same hidden editor, set `DSM_MCP_BINARY` to the installed executable path above.
+After a debug build run `npm --prefix desktop run smoke:mcp`. The [test](mcp-smoke.mjs) starts a separate stdio process, drives a hidden editor with a temporary session directory and exercises all thirteen tools. To check the packaged server against the same hidden editor, set `DSM_MCP_BINARY` to the installed executable path above.
 
 ## Codex modelling experiment
 
@@ -56,8 +100,8 @@ Open the [library reservation diagram](examples/kirjastovaraus.egn) directly or 
 Run `npm --prefix desktop run experiment:codex` from the repository root with a debug app, the installed release, layout dependencies and the Codex registration above. Tested with Codex CLI 0.180.0. The [experiment](codex-experiment.mjs) copies only the DSM executable and arguments into a temporary profile. It uses Codex app-server's experimental tool calls against an isolated WebView. The script supplies the modelling decisions and starts no inference turn.
 
 1. Open a two-sentence draft. The customer requests a reservation and a clerk shelves the book. Inspect the edges and check that none lead back to the customer.
-2. Add the pickup notification and refresh incrementally. Verify its recipient, the source pointer, all four previous coordinates and replay order 1, 2, 3.
-3. Edit a copy of the inspected graph. Rename `virkailija` to `kirjastonhoitaja` and change `ilmoittaa` to `lähettää`. Use the desktop exporter with the original YAML and trace. Compare the entire parsed document to the expected fixture.
+2. Use `dsm_add_sentence` to propose the pickup notification and refresh the isolated preview incrementally with the returned YAML. Verify its recipient, the source pointer, all four previous coordinates and replay order 1, 2, 3.
+3. Submit an MCP batch with `dsm_propose_changes`. Rename `virkailija` to `kirjastonhoitaja` and change `ilmoittaa` to `lähettää`. The tool uses the desktop exporter with the original YAML and trace. Compare the entire parsed document to the expected fixture.
 4. Reopen the result, arrange and fit the diagram, and compare the five nodes, five arrows and geometry with the checked-in EGN example.
 
 The check exercises semantic changes on a copy. Persistent identities and conflict-safe writes to a live source buffer remain open. No user file is updated. Setting `DSM_WRITE_EXAMPLE=1` creates the EGN fixture only if absent.

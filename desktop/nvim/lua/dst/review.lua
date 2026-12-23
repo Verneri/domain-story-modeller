@@ -30,6 +30,9 @@ local function show(s, r)
   })
   local lines = {'Apply with :DstApply or reject with :DstReject (q)', '',
     '--- Neovim YAML', '+++ Editor YAML'}
+  if r.proposal then
+    table.insert(lines, 1, 'MCP proposal. Check the entire diff before applying.')
+  end
   if r.refresh == false then
     table.insert(lines, 2, 'Editor will stay open without refreshing. Save its layout separately.')
   end
@@ -72,6 +75,7 @@ function M.start(s, request, accepted)
       M.close(s)
       return vim.notify('No semantic changes in the diagram.')
     end
+    r.proposal = result.proposal
     r.id, r.text, r.refresh = result.review, result.text, result.refresh
     show(s, r)
   end)

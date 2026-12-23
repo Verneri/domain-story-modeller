@@ -40,6 +40,56 @@ local doc = vim.b.dst_story.document
 request('story.select', {document=doc, index=2}, -32602)
 local step=request('story.replay', {document=doc,index=1})
 assert(step.number==2 and #step.ids==3)
+-- Launch a real stdio client against the hidden WebView. The source buffer
+-- stays unchanged until the user action simulated by DstApply.
+do
+  local api = vim.api
+  local buf = api.nvim_get_current_buf()
+  local function source() return table.concat(api.nvim_buf_get_lines(buf,0,-1,false),'\n') end
+  local original = source()
+  local home = vim.fn.fnamemodify(arg[1], ':h:h:h')
+  local binary = vim.env.DSM_MCP_BINARY or root .. '/../src-tauri/target/debug/domain-story-modeller'
+  local function propose()
+    local snapshot = request('story.inspect',{document=doc})
+    local changes = {}
+    for _,e in ipairs(snapshot.elements) do
+      if e.name=='clerk' then table.insert(changes,{op='rename_actor',actor=e.uuid,name='staff'}) end
+      if e.name=='reads' then table.insert(changes,{op='change_label',edge=e.uuid,label='checks'}) end
+    end
+    assert(#changes==2)
+    local frames = {
+      {id=1,method='initialize',params={protocolVersion='2025-11-25'}},
+      {method='notifications/initialized'},
+      {id=2,method='tools/call',params={name='dsm_propose_changes',arguments={document=doc,changes=changes}}},
+    }
+    local input=''
+    for _,frame in ipairs(frames) do
+      frame.jsonrpc='2.0'
+      input=input .. vim.json.encode(frame) .. '\n'
+    end
+    local proc=vim.system({binary,'--mcp'},{env={HOME=home},stdin=input,text=true}):wait(12000)
+    assert(proc.code==0,proc.stderr)
+    local result=vim.json.decode(vim.split(proc.stdout,'\n')[2]).result
+    assert(not result.isError,result.content[1].text)
+    assert(vim.json.decode(result.content[1].text).queued)
+    assert(source()==original and request('editor.status',{}).document==doc)
+    vim.cmd('DstReview')
+    assert(vim.wait(4000,function() return vim.bo.filetype=='diff' end))
+    assert(vim.fn.getline(1):find('MCP proposal'))
+  end
+  propose()
+  vim.cmd('DstReject')
+  assert(source()==original and request('editor.status',{}).proposal==vim.NIL)
+  propose()
+  vim.cmd('DstApply')
+  assert(vim.wait(10000,function()
+    return api.nvim_get_current_buf()==buf and vim.b.dst_story.document~=doc
+  end),'MCP review refresh')
+  assert(source():find('staff') and source():find('checks') and not source():find('clerk'))
+  doc=vim.b.dst_story.document
+  api.nvim_buf_set_lines(buf,0,-1,false,vim.split(original,'\n'))
+  print('MCP proposal, reject and accepted Neovim refresh passed')
+end
 -- The hidden WebView responds to sentence 2 by moving and pinning a node
 -- and selecting the first arrow. After a refresh it checks the pin and
 -- position before selecting the new third arrow.

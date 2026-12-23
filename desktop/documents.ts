@@ -199,6 +199,7 @@ export class Documents {
     text: string,
     view: 'occurrences' | 'shared',
     incremental = false,
+    reviewedObjects?: unknown[],
   ) {
     if (this.busy) throw Error('Editor busy');
     this.busy = true;
@@ -210,6 +211,7 @@ export class Documents {
         this.serialize(),
         this.changes.generation,
         incremental,
+        reviewedObjects,
       );
     } finally {
       this.busy = false;
@@ -223,13 +225,15 @@ export class Documents {
     before: string,
     generation: number,
     incremental = false,
+    reviewedObjects?: unknown[],
   ) {
     const previous =
       incremental && this.changes.origin
         ? {
             identity: this.changes.layout.identity,
             source: this.changes.origin.source,
-            objects: JSON.parse(before).domainStory.businessObjects,
+            objects:
+              reviewedObjects ?? JSON.parse(before).domainStory.businessObjects,
             pins: this.changes.layout.pins,
           }
         : undefined;

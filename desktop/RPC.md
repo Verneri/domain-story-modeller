@@ -72,7 +72,8 @@ Send one UTF-8 JSON-RPC 2.0 request terminated by a newline per connection. Read
 | Method | Additional parameters | Result |
 | --- | --- | --- |
 | editor.status | none | title, dirty flag, remote document and version, selectedIndex for a single source arrow or null |
-| story.open | text, nonnegative integer version, optional view (occurrences or shared), previous document for refresh, optional incremental boolean and review ID | new opaque document handle, version, title, sentence count and source lines |
+| story.open | text, nonnegative integer version, optional view (occurrences or shared), previous document for refresh, optional incremental and reviewable booleans and review ID | new opaque document handle, version, title, sentence count and source lines |
+| story.propose | document, changes, optional dryRun | validated candidate or pending proposal for standalone YAML review |
 | story.review | document, original text | proposed YAML text, review ID and refresh flag |
 | story.checkReview | document, review | verify the diagram still matches the proposal |
 | story.inspect | document | status, view, sentence positions, pins and diagram elements with source references and view UUIDs |
@@ -103,4 +104,4 @@ The same fixture exercises live Markdown and Org previews, prose edits, source o
 
 The [hidden WebView test](nvim/editor-smoke.js) moves and pins a node, selects an arrow and verifies the pin and coordinates after adding a sentence. Neovim checks both cursor jumps.
 
-The Neovim test also edits an actor and arrow through diagram-js, checks rejection, a custom color, changes on either side during review, and a single undo after applying. Review operations are available only over the local RPC protocol. MCP tools cannot approve a Neovim buffer change.
+The Neovim test also edits an actor and arrow through diagram-js, checks rejection, a custom color, changes on either side during review, and a single undo after applying. MCP can submit [semantic proposals](MCP.md#propose-semantic-changes). Neovim marks standalone YAML previews reviewable and shows a notice when a proposal is ready. Review and approval use the local RPC protocol. MCP tools cannot approve a Neovim buffer change.

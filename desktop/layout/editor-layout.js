@@ -119,3 +119,8 @@ export async function exportEsdm(origin, current) {
   const { exportStory } = await import("./esdm.mjs");
   return exportStory(origin, current);
 }
+
+export async function proposeChanges(...args) {
+  const { propose } = await import("./proposals.mjs");
+  return propose(...args);
+}

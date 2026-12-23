@@ -55,12 +55,13 @@ try {
   assert.equal(init.protocolVersion, "2025-11-25");
   send({ method: "notifications/initialized" });
   await request("ping");
-  assert.equal((await request("tools/list")).tools.length, 7);
+  assert.equal((await request("tools/list")).tools.length, 13);
   assert.equal((await tool("dsm_status")).document, null);
   const text = `apiVersion: schema.esdm.io/domain-storytelling/v1
 kind: domain-story
 scope: {domain: orders}
 name: mcp-preview
+actors: [{name: reviewer}]
 sentences:
   - sequenceNumber: 2
     edges: [{from: {actor: clerk}, to: {workObject: form}, label: reads}]
@@ -74,13 +75,50 @@ sentences:
   });
   assert(document);
   const story = await tool("dsm_inspect", { document });
-  assert.equal(story.elements.length, 4);
+  assert.equal(story.elements.length, 5);
   assert.equal(story.sentences.length, 2);
   assert(
     story.elements.some((e) =>
       e.references.some((r) => r.path === "/sentences/1/edges/0"),
     ),
   );
+  const actor = story.elements.find((o) => o.name === "clerk").uuid;
+  const node = story.elements.find((o) => o.name === "reviewer").uuid;
+  const edge = story.elements.find((o) => o.name === "reads").uuid;
+  const sentenceId = story.sentences[1].uuid;
+  const sentence = {
+    sequenceNumber: 3,
+    edges: [
+      { from: { actor: "reviewer" }, to: { actor: "clerk" }, label: "returns" },
+    ],
+  };
+  for (const [name, args, word] of [
+    ["dsm_add_sentence", { sentence }, "returns"],
+    ["dsm_change_label", { edge, label: "verifies" }, "verifies"],
+    ["dsm_rename_actor", { actor, name: "seller" }, "seller"],
+    ["dsm_reconnect", { edge, side: "from", node }, "actor: reviewer"],
+    ["dsm_delete_sentence", { sentenceId }, "reads"],
+    [
+      "dsm_propose_changes",
+      {
+        changes: [
+          { op: "change_label", edge, label: "checked" },
+          { op: "delete_sentence", sentenceId },
+        ],
+      },
+      "checked",
+    ],
+  ]) {
+    const proposal = await tool(name, { document, ...args });
+    assert.equal(proposal.queued, false);
+    assert(proposal.text.includes(word));
+    if (name === "dsm_reconnect")
+      assert.equal(proposal.text.match(/actor: reviewer/g).length, 1);
+    if (args.sentenceId || args.changes)
+      assert(!proposal.text.includes("prepares"));
+  }
+  await tool("dsm_change_label", { document, edge: actor, label: "bad" }, true);
+  assert.deepEqual(await tool("dsm_inspect", { document }), story);
   assert.equal((await tool("dsm_select", { document, index: 0 })).number, 2);
   assert.equal((await tool("dsm_replay", { document, index: 0 })).number, 1);
   await tool("dsm_fit", { document });
@@ -96,7 +134,9 @@ sentences:
   await tool("dsm_open", { document, text, version: 3 }, true);
   await tool("dsm_layout", { document: next.document });
   assert.equal((await tool("dsm_status")).document, next.document);
-  console.log("MCP stdio, seven editor tools and stale preview checks passed");
+  console.log(
+    "MCP stdio, thirteen editor tools and stale preview checks passed",
+  );
 } finally {
   server.stdin.end();
   assert.equal((await done)[0], 0);

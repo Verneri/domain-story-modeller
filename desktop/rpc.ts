@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { ModelerService } from 'src/app/tools/modeler/services/modeler.service';
-import { exportEsdm } from './layout/editor-layout.js';
+import { exportEsdm, proposeChanges } from './layout/editor-layout.js';
 import { EditorAdapter } from './editor';
 import { DesktopChanges, Documents } from './documents';
 
@@ -31,7 +31,20 @@ export class EditorRpc {
     snapshot: string;
     version: number;
     semantic: string;
-    review?: { id: string; snapshot: string; text: string; refresh: boolean };
+    reviewable: boolean;
+    proposal?: {
+      id: string;
+      snapshot: string;
+      text: string;
+      objects: unknown[];
+    };
+    review?: {
+      id: string;
+      snapshot: string;
+      text: string;
+      refresh: boolean;
+      objects?: unknown[];
+    };
   };
 
   private withoutGeometry() {
@@ -65,6 +78,8 @@ export class EditorRpc {
     const status = () => ({
       title: this.editor.title(),
       dirty: this.editor.dirty(),
+      proposal: active?.proposal?.id ?? null,
+      reviewable: active?.reviewable ?? false,
       document: active?.id ?? null,
       version: active?.version ?? null,
     });
@@ -84,6 +99,7 @@ export class EditorRpc {
         'story.open',
         'story.inspect',
         'story.review',
+        'story.propose',
         'story.checkReview',
         'story.layout',
         'story.select',
@@ -148,11 +164,17 @@ export class EditorRpc {
           -32005,
           'Save the current diagram before replacing it',
         );
-      await this.documents.openBuffer(text, view, incremental);
+      await this.documents.openBuffer(
+        text,
+        view,
+        incremental,
+        reviewed ? review?.objects : undefined,
+      );
       const id = crypto.randomUUID();
       this.preview = {
         id,
         generation: this.changes.generation,
+        reviewable: params.reviewable === true,
         semantic: this.withoutGeometry(),
         snapshot: JSON.stringify(this.editor.snapshot()),
         version,
@@ -167,13 +189,75 @@ export class EditorRpc {
     }
     if (!active || params.document !== active.id)
       throw new RpcError(-32004, 'Open the current buffer first');
+    if (method === 'story.propose') {
+      const origin = this.changes.origin;
+      const identity = this.changes.layout.identity;
+      if (
+        !origin ||
+        !identity ||
+        (!active.reviewable && params.dryRun !== true)
+      )
+        throw new RpcError(-32004, 'Open a standalone YAML preview in Neovim.');
+      if (active.proposal)
+        throw new RpcError(
+          -32005,
+          'An earlier proposal is awaiting :DstReview.',
+        );
+      if (active.semantic !== this.withoutGeometry())
+        throw new RpcError(-32005, 'Review the manual diagram changes first.');
+      const current = this.editor.snapshot();
+      const snapshot = JSON.stringify(current);
+      const candidate = await proposeChanges(
+        origin,
+        identity,
+        current.domainStory,
+        this.changes.layout.pins,
+        params.changes,
+      );
+      if (
+        origin !== this.changes.origin ||
+        identity !== this.changes.layout.identity ||
+        snapshot !== JSON.stringify(this.editor.snapshot()) ||
+        this.documents.isBusy ||
+        model.get('directEditing').isActive()
+      )
+        throw new RpcError(-32005, 'Diagram changed during proposal.');
+      if (params.dryRun === true)
+        return {
+          document: active.id,
+          queued: false,
+          text: candidate.text,
+          sentences: candidate.sentences,
+        };
+      const id = crypto.randomUUID();
+      active.proposal = {
+        id,
+        snapshot,
+        text: candidate.text,
+        objects: candidate.objects,
+      };
+      return {
+        document: active.id,
+        queued: true,
+        proposal: id,
+        sentences: candidate.sentences,
+      };
+    }
     if (method === 'story.review') {
       const origin = this.changes.origin;
       if (!origin || params.text !== origin.text)
         throw new RpcError(-32004, 'YAML differs from the original preview.');
       const current = this.editor.snapshot();
       const snapshot = JSON.stringify(current);
-      const exported = await exportEsdm(origin, current.domainStory);
+      const proposal = active.proposal;
+      active.proposal = undefined;
+      if (proposal && proposal.snapshot !== snapshot)
+        throw new RpcError(
+          -32005,
+          'Diagram changed. Stale MCP proposal discarded.',
+        );
+      const exported =
+        proposal?.text ?? (await exportEsdm(origin, current.domainStory));
       if (
         origin !== this.changes.origin ||
         snapshot !== JSON.stringify(this.editor.snapshot()) ||
@@ -205,8 +289,20 @@ export class EditorRpc {
             before.height === o.height
           );
         });
-      active.review = { id, snapshot, text, refresh };
-      return { document: active.id, review: id, text, refresh };
+      active.review = {
+        id,
+        snapshot,
+        text,
+        refresh,
+        objects: proposal?.objects,
+      };
+      return {
+        document: active.id,
+        review: id,
+        text,
+        refresh,
+        proposal: proposal?.id,
+      };
     }
     if (method === 'story.checkReview') {
       const review = active.review;
