@@ -16,6 +16,9 @@ app="$CARGO_TARGET_DIR/release/bundle/macos/Domain Story Modeller.app"
 npm run build -- --bundles app
 test -x "$app/Contents/MacOS/domain-story-modeller"
 test -s "$app/Contents/Resources/icon.icns"
+for module in lua/dst.lua plugin/dst.lua; do
+  cmp "nvim/$module" "$app/Contents/Resources/nvim/$module"
+done
 # Give unsigned local builds an ad hoc signature. Preserve configured signatures.
 if ! codesign -d "$app" 2>/dev/null; then
   codesign --sign - "$app"

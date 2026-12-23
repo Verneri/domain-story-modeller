@@ -127,13 +127,22 @@ export function project(text, view) {
     scope,
     businessObjects: [...nodes.values(), ...arrows],
   };
-  return { source, trace, story };
+  const sentences = source.sentences.map((s, i) => ({
+    number: s.sequenceNumber,
+    line: lines.linePos(doc.getIn(["sentences", i], true).range[0]).line,
+  }));
+  return { source, trace, story, sentences };
 }
 
 export async function importStory(text, view) {
-  const { source, trace, story } = project(text, view);
+  const { source, trace, story, sentences } = project(text, view);
   story.businessObjects = await fullLayout(story.businessObjects);
-  return { source, trace, contents: JSON.stringify({ domainStory: story }) };
+  return {
+    source,
+    trace,
+    sentences,
+    contents: JSON.stringify({ domainStory: story }),
+  };
 }
 
 // Resolve edits against the imported source snapshot, never by label or number.

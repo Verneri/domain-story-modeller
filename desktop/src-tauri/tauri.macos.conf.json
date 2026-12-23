@@ -1,5 +1,9 @@
 {
   "bundle": {
-    "targets": ["app"]
+    "targets": ["app"],
+    "resources": {
+      "../nvim/lua/dst.lua": "nvim/lua/dst.lua",
+      "../nvim/plugin/dst.lua": "nvim/plugin/dst.lua"
+    }
   }
 }

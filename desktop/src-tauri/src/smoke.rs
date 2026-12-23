@@ -3,12 +3,15 @@ use tauri::{App, Manager, WebviewWindowBuilder, Wry};
 pub fn run(builder: WebviewWindowBuilder<'_, Wry, App>) -> tauri::Result<()> {
     let fixtures = std::env::var_os("DSM_PROJECTION_TEST_DIR");
     let yaml = std::env::var_os("DSM_ESDM_TEST_FILE");
-    let timeout = if fixtures.is_some() || yaml.is_some() {
+    let rpc = std::env::var_os("DSM_RPC_SMOKE").is_some();
+    let timeout = if rpc || fixtures.is_some() || yaml.is_some() {
         90
     } else {
         30
     };
-    let script = if let Some(path) = yaml {
+    let script = if rpc {
+        String::new()
+    } else if let Some(path) = yaml {
         let bytes = std::fs::read(path).expect("read ESDM smoke fixture");
         format!(
             "({})({bytes:?})",
@@ -51,4 +54,19 @@ pub fn run(builder: WebviewWindowBuilder<'_, Wry, App>) -> tauri::Result<()> {
         window.app_handle().exit(1);
     });
     Ok(())
+}
+
+pub fn rpc_test(app: tauri::AppHandle) {
+    let directory = tempfile::tempdir().expect("private session directory");
+    crate::rpc::start(&app, directory.path()).expect("start test listener");
+    std::thread::spawn(move || {
+        let status = std::process::Command::new("nvim")
+            .args(["--headless", "-u", "NONE", "-i", "NONE", "-n", "-l"])
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../nvim/smoke.lua"))
+            .arg(directory.path())
+            .status();
+        crate::rpc::stop(&app);
+        let clean = directory.path().read_dir().unwrap().next().is_none();
+        app.exit(i32::from(!clean || !status.is_ok_and(|s| s.success())));
+    });
 }

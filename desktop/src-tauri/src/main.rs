@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod documents;
+mod rpc;
 #[cfg(debug_assertions)]
 mod smoke;
 
@@ -16,6 +17,11 @@ use tauri::{
 #[tauri::command]
 fn documents_ready(app: AppHandle) {
     app.state::<AtomicBool>().store(true, Ordering::Release);
+    #[cfg(debug_assertions)]
+    if std::env::var_os("DSM_RPC_SMOKE").is_some() && std::env::args().any(|a| a == "--smoke-test")
+    {
+        smoke::rpc_test(app);
+    }
 }
 
 #[tauri::command]
@@ -46,6 +52,8 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     ] {
         esdm.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?;
     }
+    let control = MenuItem::with_id(app, "toggleRpc", "Start Local JSON-RPC", true, None::<&str>)?;
+    app.manage(control.clone());
     file.prepend_items(&[
         &MenuItem::with_id(app, "open", "Open…", true, Some("CmdOrCtrl+O"))?,
         &esdm,
@@ -65,6 +73,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         )?,
         &MenuItem::with_id(app, "save", "Save", true, Some("CmdOrCtrl+S"))?,
         &MenuItem::with_id(app, "saveAs", "Save As…", true, Some("CmdOrCtrl+Shift+S"))?,
+        &control,
         &PredefinedMenuItem::separator(app)?,
     ])?;
     #[cfg(target_os = "macos")]
@@ -102,8 +111,10 @@ fn route_close(app: &AppHandle) -> bool {
 fn main() {
     tauri::Builder::default()
         .manage(Mutex::new(documents::Documents::default()))
+        .manage(rpc::Control::default())
         .manage(AtomicBool::new(false))
         .invoke_handler(tauri::generate_handler![
+            rpc::rpc_reply,
             documents::open_esdm,
             documents::export_esdm,
             documents::show_source,
@@ -117,6 +128,7 @@ fn main() {
         ])
         .menu(menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
+            "toggleRpc" => rpc::toggle(app),
             "close" if !route_close(app) => app.exit(0),
             action @ ("open" | "save" | "saveAs" | "pin" | "unpin" | "arrange" | "saveLayout"
             | "loadLayout" | "occurrences" | "shared" | "source" | "exportEsdm") => {
@@ -152,6 +164,9 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build Domain Story Modeller")
         .run(|app, event| {
+            if matches!(event, RunEvent::Exit) {
+                rpc::stop(app);
+            }
             if let RunEvent::ExitRequested {
                 code: None, api, ..
             } = event

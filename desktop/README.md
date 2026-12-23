@@ -13,6 +13,10 @@ The window title shows the associated filename and a bullet for pending edits. A
 
 The toolbar retains the web import and export tools. Imports from the toolbar, file drops and recovered drafts have no associated path, so their first Save asks for a destination. Autosaved drafts remain in WebView storage. Discarding edits does not erase existing recovery drafts.
 
+## Neovim and local control
+
+Choose **File → Start Local JSON-RPC** and run `:DstOpenEgon` in Neovim with a Domain Storytelling YAML buffer. See [setup, commands and protocol](RPC.md). The listener is optional and disabled by default.
+
 ## Import an ESDM story
 
 Choose **File → Import ESDM YAML → Sentence Occurrences…** and select a single `.esdm.yaml` Domain Storytelling v1 document. Actors appear once per story. Each sentence gets separate work objects. **Share Work Objects by Name…** combines matching work object names for display only. In both views ELK arranges the drawing automatically.
@@ -87,6 +91,7 @@ Run these commands from desktop/.
 | `npm run check` | Angular formatting and architecture checks, Rust formatting and Clippy |
 | `npm test` | Angular tests once in headless Chrome and Rust tests |
 | `npm run verify` | Both checks followed by a production Angular build packaged in a debug macOS app and the native smoke test |
+| `npm run smoke:rpc` | Test local control with headless Neovim and a debug WebView |
 | `npm run smoke` | Rerun the previously built debug binary with its embedded tests |
 | `npm run release:mac` | Build and verify the release app, then reveal it in Finder |
 

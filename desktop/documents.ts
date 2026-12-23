@@ -166,26 +166,8 @@ export class Documents {
         const generation = this.changes.generation;
         const result = await invoke<[string, string] | null>('open_esdm');
         if (!result) return;
-        const [filename, text] = result;
-        const { contents, trace } = await importEsdm(text, action);
-        if (
-          generation !== this.changes.generation ||
-          before !== this.serialize()
-        )
-          return 'Story changed during import. Try again.';
-        this.editor.openEgn(
-          contents,
-          filename.replace(/\.esdm\.yaml$/, '.egn'),
-          true,
-        );
-        this.changes.origin = {
-          filename,
-          trace,
-          text,
-          view: action,
-          baseline: this.editor.snapshot().domainStory,
-        };
-        this.changes.makeDirty();
+        await this.importText(result[0], result[1], action, before, generation);
+        const filename = result[0];
         return (
           'Imported ' +
           filename +
@@ -207,6 +189,56 @@ export class Documents {
     } finally {
       this.busy = false;
     }
+  }
+
+  get isBusy() {
+    return this.busy;
+  }
+
+  async openBuffer(text: string, view: 'occurrences' | 'shared') {
+    if (this.busy) throw Error('Editor busy');
+    this.busy = true;
+    try {
+      await this.importText(
+        'buffer.esdm.yaml',
+        text,
+        view,
+        this.serialize(),
+        this.changes.generation,
+      );
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async importText(
+    filename: string,
+    text: string,
+    action: 'occurrences' | 'shared',
+    before: string,
+    generation: number,
+  ) {
+    const { contents, trace, sentences } = await importEsdm(text, action);
+    if (
+      generation !== this.changes.generation ||
+      before !== this.serialize() ||
+      this.modeler.getModeler().get('directEditing').isActive()
+    )
+      throw Error('Story changed during import. Try again.');
+    this.editor.openEgn(
+      contents,
+      filename.replace(/\.esdm\.yaml$/, '.egn'),
+      true,
+    );
+    this.changes.origin = {
+      filename,
+      trace,
+      sentences,
+      text,
+      view: action,
+      baseline: this.editor.snapshot().domainStory,
+    };
+    this.changes.makeDirty();
   }
 
   private serialize() {

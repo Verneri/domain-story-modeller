@@ -1,3 +1,4 @@
+import { EditorRpc, type RpcRequest } from './rpc';
 import { APP_BOOTSTRAP_LISTENER, effect, inject, NgZone } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { appConfig } from 'src/app/app.config';
@@ -18,9 +19,9 @@ interface Host extends Window {
   __TAURI__?: {
     core: { invoke: Invoke };
     event: {
-      listen(
+      listen<T = Action>(
         name: string,
-        callback: (event: { payload: Action }) => void,
+        callback: (event: { payload: T }) => void,
       ): Promise<unknown>;
     };
   };
@@ -33,6 +34,7 @@ appConfig.providers.push(
     provide: APP_BOOTSTRAP_LISTENER,
     multi: true,
     useFactory: () => {
+      const rpc = inject(EditorRpc);
       const editor = inject(EditorAdapter);
       const documents = inject(Documents);
       const zone = inject(NgZone);
@@ -85,6 +87,15 @@ appConfig.providers.push(
           'document-action',
           ({ payload }) => void run(payload),
         );
+        await tauri.event.listen<RpcRequest>('editor-rpc', ({ payload }) => {
+          void zone.run(async () => {
+            const reply = await rpc.reply(payload);
+            await tauri.core.invoke('rpc_reply', {
+              ticket: payload.ticket,
+              reply,
+            });
+          });
+        });
         await tauri.core.invoke('documents_ready');
         host.runEditorSmokeTest?.(editor, documents);
       };
