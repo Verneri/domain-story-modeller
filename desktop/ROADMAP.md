@@ -1,6 +1,7 @@
 # Desktop roadmap
 
 - [x] Isolated Tauri shell and local verification commands.
+- [x] Add a [macOS release script](README.md#macos-release) and custom desktop icon.
 - [x] Exercise a synthetic EGN file drop, rendering, snapshot reimport, dirty state and autosave recovery in a private WebView.
 - [ ] Check Finder drag and drop, browser downloads, external links and all three choices in the macOS confirmation sheet.
 - [x] Add an internal adapter for EGN snapshots and import, title edits, fit-to-screen, undo and redo.

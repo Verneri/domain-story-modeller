@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sea" x1="0" x2=".65" y1="0" y2="1">
+      <stop stop-color="#158baa"/>
+      <stop offset=".48" stop-color="#105178"/>
+      <stop offset="1" stop-color="#132345"/>
+    </linearGradient>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#ffe999"/>
+      <stop offset="1" stop-color="#ffad46"/>
+    </linearGradient>
+    <path id="tile" d="M512 100C705 100 796 100 860 164S924 319 924 512 924 796 860 860 705 924 512 924 228 924 164 860 100 705 100 512 100 228 164 164 319 100 512 100Z"/>
+    <path id="body" d="M202 505c0-82 56-134 135-134s135 52 135 134v8c0 18-14 32-32 32H234c-18 0-32-14-32-32Z"/>
+    <path id="note" d="M598 470h121l105 105v196q0 37-37 37H598q-37 0-37-37V507q0-37 37-37Z"/>
+  </defs>
+  <use href="#tile" y="12" fill="#04142b" opacity=".21"/>
+  <use href="#tile" fill="url(#sea)" stroke="#5ebed0" stroke-width="5"/>
+  <g fill="#071d3b" opacity=".45" transform="translate(0 13)">
+    <use href="#body"/><circle cx="337" cy="275" r="79"/><use href="#note"/>
+  </g>
+  <g fill="#f3fcff">
+    <circle cx="337" cy="275" r="79"/><use href="#body"/>
+  </g>
+  <g fill="none" stroke="#59f2d1" stroke-width="45" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M526 284h105q63 0 63 63v55m-65-57 65 65 65-65"/>
+    <path d="M483 733h-88q-58 0-58-58v-65"/>
+  </g>
+  <use href="#note" fill="url(#paper)"/>
+  <path d="M719 470v73q0 32 32 32h73Z" fill="#fff6d8"/>
+  <path d="M624 641h136m-136 76h90" stroke="#854118" stroke-width="29" stroke-linecap="round"/>
+</svg>

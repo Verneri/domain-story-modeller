@@ -35,6 +35,23 @@ npm --prefix desktop run dev
 
 The development command starts Angular on localhost port 4200. Leave that port free. The experiment branch installs elkjs separately under desktop/layout.
 
+## macOS release
+
+After setup, run the following from the repository root.
+
+```sh
+npm --prefix desktop run release:mac
+```
+
+This builds the optimized app for the Mac running the command, checks the executable, icon and signature, then selects **Domain Story Modeller.app** in Finder. Drag it to Applications if desired. The build output is `desktop/src-tauri/target/release/bundle/macos/Domain Story Modeller.app`. A later build replaces that output. Pass `-- --no-reveal` to skip Finder. The macOS configuration defaults to an app bundle. The script uses an ad hoc signature for unsigned local builds. External distribution requires separate signing and notarization.
+
+To regenerate the macOS icon and desktop PNGs from [the SVG source](src-tauri/icons/story.svg), run these commands from desktop/src-tauri.
+
+```sh
+cargo tauri icon icons/story.svg -o target/story-icons
+cp target/story-icons/{icon.icns,icon.png,32x32.png,128x128.png,128x128@2x.png} icons/
+```
+
 ## Local verification
 
 Run these commands from desktop/.
@@ -45,7 +62,7 @@ Run these commands from desktop/.
 | `npm test` | Angular tests once in headless Chrome and Rust tests |
 | `npm run verify` | Both checks followed by a production Angular build packaged in a debug macOS app and the native smoke test |
 | `npm run smoke` | Rerun the previously built debug binary with its embedded tests |
-| `npm run build -- --bundles app` | Release macOS app without a disk image |
+| `npm run release:mac` | Build and verify the release app, then reveal it in Finder |
 
 The first run downloads Rust dependencies. Karma uses port 9876. No GitHub Actions runner or Docker daemon is required.
 

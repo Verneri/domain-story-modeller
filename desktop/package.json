@@ -6,6 +6,7 @@
     "check": "prettier --check \"*.ts\" smoke.js && npm --prefix .. run format:check && npm --prefix .. run archlint && cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings",
     "test": "npm --prefix .. test -- --watch=false --browsers=ChromeHeadless && cargo test --manifest-path src-tauri/Cargo.toml --locked",
     "build": "cargo tauri build",
+    "release:mac": "./release-mac.sh",
     "verify": "npm run check && npm test && npm run build -- --debug --bundles app && npm run smoke",
     "smoke": "src-tauri/target/debug/domain-story-modeller --smoke-test"
   }
