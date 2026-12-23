@@ -28,3 +28,5 @@ ESDM-LinkML experiment 013, supplier-led-project-initiative.egn, 41 nodes and 90
 Crossings count perpendicular segment pairs from different arrows, excluding endpoint touches and collinear overlaps. Metrics ignore text, arrowhead visibility and reading order. ELK's bounding box grew from 4240 to 5541 units high. Check the picture before choosing defaults.
 
 Repeated full runs produced identical output locally. Reversing the input preserved positions. In a separate incremental run one existing object was moved off grid and one new connected shape added. All 41 old coordinates stayed fixed. That guarantee depends on stable IDs across imports.
+
+See [the projection comparison](evidence/README.md) for the 41-node and 69-node measurements and reproduction steps.
