@@ -17,6 +17,7 @@
 - [x] Test [separate layout files and pinned nodes](README.md#layout-menu-on-the-experiment-branch) in the Tauri experiment. Place new nodes around saved positions on load.
 - [ ] Evaluate layout file identity across views and revisions, including partially matching IDs.
 - [ ] Agree on a shared story graph and conversion fixtures with ESDM-LinkML. See [the proposed engine and client design](SHARED-MODEL.md).
+- [x] Use the external ESDM-LinkML dst-preview CLI and source map for standalone DST buffers.
 - [ ] Connect a thin Neovim client to the shared CLI and LSP for Markdown and Org. Reuse the language server in VS Code.
 - [x] Add [opt-in local JSON-RPC and Neovim commands](RPC.md) for YAML buffer import, selection, replay and layout.
 - [ ] Expose the same operations through MCP with explicit document access.

@@ -15,7 +15,7 @@ The toolbar retains the web import and export tools. Imports from the toolbar, f
 
 ## Neovim and local control
 
-Choose **File → Start Local JSON-RPC** and run `:DstOpenEgon` in Neovim with a Domain Storytelling YAML buffer. See [setup, commands and protocol](RPC.md). The listener is optional and disabled by default.
+Choose **File → Start Local JSON-RPC** and run `:DstOpenEgon` in Neovim with a Domain Storytelling YAML buffer or a standalone DST buffer with dst-preview installed. See [setup, commands and protocol](RPC.md). The listener is optional and disabled by default.
 
 ## Import an ESDM story
 

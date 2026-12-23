@@ -40,6 +40,28 @@ local doc = vim.b.dst_story.document
 request('story.select', {document=doc, index=2}, -32602)
 local step=request('story.replay', {document=doc,index=1})
 assert(step.number==2 and #step.ids==3)
+if vim.env.DSM_DST_PREVIEW and vim.env.DSM_DST_FIXTURE then
+  vim.g.dst_preview_cli = vim.env.DSM_DST_PREVIEW
+  vim.bo.filetype = 'dst'
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.fn.readfile(vim.env.DSM_DST_FIXTURE))
+  vim.cmd('DstOpenEgon')
+  assert(vim.wait(12000, function() return vim.b.dst_story.document ~= doc end), 'DST open')
+  doc = vim.b.dst_story.document
+  assert(vim.b.dst_story.sentences == 4)
+  vim.cmd('DstReplay 3')
+  assert(vim.wait(3000, function() return vim.fn.line('.') == 10 end), 'DST line 10')
+  local third = request('story.select', {document=doc, index=2})
+  assert(third.number == 45 and #third.ids == 5)
+  local original = vim.notify
+  local failed = false
+  vim.notify = function(_, level) if level == vim.log.levels.ERROR then failed = true end end
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, {'invalid'})
+  vim.cmd('DstOpenEgon')
+  assert(vim.wait(4000, function() return failed end), 'invalid DST rejected')
+  vim.notify = original
+  assert(request('editor.status', {}).document == doc)
+  print('DST trace and invalid-input check passed')
+end
 request('story.layout', {document=doc})
 request('editor.fit', {document=doc})
 assert(request('editor.status', {}).document==doc)

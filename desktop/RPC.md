@@ -20,6 +20,12 @@ Open a single Domain Storytelling v1 YAML document. The plugin sends the entire 
 
 Refresh after changing the buffer. Selection and replay use the original source snapshot. Source positions refer to the first line of the sentence mapping. A changed editor drawing must be saved before replacing it. Save any layout you want to keep and release pins before reopening. Refresh calculates a new layout. No editor edits are sent back to the buffer. To use the YAML export, choose **File → Export ESDM YAML Copy…**.
 
+## Optional DST input
+
+For a standalone `.dst` buffer or a buffer with filetype `dst`, the same commands can use ESDM-LinkML’s external Rust parser. Build `dst-preview` in that workspace and put it on PATH, or set `vim.g.dst_preview_cli` to its absolute executable path. No second grammar is bundled. The client runs `dst-preview --trace -` on stdin and checks the buffer version before sending the document as JSON, which the YAML importer accepts. A parser error leaves the previous diagram in place.
+
+Neovim maps the returned source index to the original DST line with `sourceMap["/sentences/<index>"].line + 1`. Column ranges are unused. The desktop source dialog refers to generated JSON for this input. The export produces an ESDM copy and does not rewrite DST syntax. Markdown and Org block extraction, automatic refresh on typing and bidirectional editing are outside this version.
+
 ## Protocol
 
 The macOS server listens only on 127.0.0.1 with an OS-assigned TCP port. It creates a mode 0600 file at `~/Library/Application Support/io.github.verneri.domain-story-modeller/rpc-<pid>.json` containing `port` and a random `token`. Treat the token as private. Other processes running as your user can also read this file. Neovim looks for a single running instance. Stop extra sessions if needed.
@@ -46,3 +52,13 @@ Error codes include -32001 for invalid credentials, -32002 for an unavailable se
 ## Local checks
 
 From desktop/, build the debug app and run `npm run smoke:rpc` with nvim on PATH. The test starts an isolated hidden WebView and listener with a temporary discovery directory. [Headless Neovim](nvim/smoke.lua) opens a buffer, checks both projections, selection, replay, layout, fit and rejection of stale and conflicting requests. The Rust tests cover invalid credentials and malformed frames. The test runner checks session file cleanup on stop.
+
+To include the Rust parser and the H43–46 fixture in this test, run from desktop/ with absolute paths.
+
+```sh
+export DSM_DST_PREVIEW=/path/to/esdm-linkml/target/debug/dst-preview
+export DSM_DST_FIXTURE=/path/to/esdm-linkml/experiments/013-it-project-discovery/dst-preview/fixture.dst
+npm run smoke:rpc
+```
+
+The optional test expects four sentences, selects sentence 45 at line 10, verifies five selected elements (three nodes and two arrows), then checks that invalid DST input leaves the last document active.

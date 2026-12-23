@@ -65,15 +65,35 @@ function M.open(view)
   local version = vim.api.nvim_buf_get_changedtick(buf)
   local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
   if vim.bo[buf].endofline then text = text .. '\n' end
-  M.request('story.open', {text = text, view = view, version = version, document = state and state.document}, function(result, err)
-    if not vim.api.nvim_buf_is_valid(buf) then return end
-    if err then
-      if err.code == -32004 then vim.b[buf].dst_story = nil end
-      return notify(err)
+  local function send(document, source_map)
+    if not vim.api.nvim_buf_is_valid(buf) or vim.api.nvim_buf_get_changedtick(buf) ~= version then return end
+    M.request('story.open', {text = document, view = view, version = version, document = state and state.document}, function(result, err)
+      if not vim.api.nvim_buf_is_valid(buf) then return end
+      if err then
+        if err.code == -32004 then vim.b[buf].dst_story = nil end
+        return notify(err)
+      end
+      result.source_map = source_map
+      vim.b[buf].dst_story = result
+      vim.notify(result.title .. ' · ' .. result.sentences .. ' sentences')
+    end)
+  end
+  if not vim.api.nvim_buf_get_name(buf):match('%.dst$') and vim.bo[buf].filetype ~= 'dst' then
+    return send(text)
+  end
+  local cli = vim.g.dst_preview_cli or vim.fn.exepath('dst-preview')
+  if cli == '' or vim.fn.executable(cli) ~= 1 then
+    return notify({message = 'Set vim.g.dst_preview_cli to the ESDM-LinkML dst-preview executable.'})
+  end
+  vim.system({cli, '--trace', '-'}, {stdin = text, text = true, timeout = 10000}, vim.schedule_wrap(function(proc)
+    if not vim.api.nvim_buf_is_valid(buf) or vim.api.nvim_buf_get_changedtick(buf) ~= version then return end
+    if proc.code ~= 0 then return notify({message = proc.stderr ~= '' and proc.stderr or 'DST parser failed'}) end
+    local ok, trace = pcall(vim.json.decode, proc.stdout)
+    if not ok or type(trace) ~= 'table' or type(trace.document) ~= 'table' or type(trace.sourceMap) ~= 'table' then
+      return notify({message = 'Invalid dst-preview trace'})
     end
-    vim.b[buf].dst_story = result
-    vim.notify(result.title .. ' · ' .. result.sentences .. ' sentences')
-  end)
+    send(vim.json.encode(trace.document), trace.sourceMap)
+  end))
 end
 
 function M.command(method, number)
@@ -87,7 +107,13 @@ function M.command(method, number)
     if err then return notify(err) end
     if vim.api.nvim_get_current_buf() ~= buf or vim.api.nvim_buf_get_changedtick(buf) ~= state.version then return end
     if result.line and (vim.b[buf].dst_story or {}).document == result.document then
-      vim.api.nvim_win_set_cursor(0, {result.line, 0})
+      local line = result.line
+      if state.source_map then
+        local span = state.source_map['/sentences/' .. result.index]
+        if not span then return notify({message = 'Missing DST sentence location'}) end
+        line = span.line + 1
+      end
+      vim.api.nvim_win_set_cursor(0, {line, 0})
       state.next = (index + 1) % state.sentences
       vim.b[buf].dst_story = state
     end
