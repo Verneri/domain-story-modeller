@@ -1,0 +1,207 @@
+{
+  "domainStory": {
+    "title": "kirjastovaraus",
+    "description": "",
+    "version": "4.0.0",
+    "scope": {},
+    "businessObjects": [
+      {
+        "id": "shape_kirjasto_kirjastovaraus_occurrences_actor_asiakas",
+        "name": "asiakas",
+        "type": "domainStory:actorPerson",
+        "pickedColor": "black",
+        "x": 800,
+        "y": 480
+      },
+      {
+        "id": "shape_kirjasto_kirjastovaraus_occurrences_workObject_0_varaus",
+        "name": "varaus",
+        "type": "domainStory:workObjectDocument",
+        "pickedColor": "black",
+        "x": 1120,
+        "y": 493
+      },
+      {
+        "id": "shape_kirjasto_kirjastovaraus_occurrences_actor_kirjastonhoitaja",
+        "name": "kirjastonhoitaja",
+        "type": "domainStory:actorPerson",
+        "pickedColor": "black",
+        "x": 160,
+        "y": 180
+      },
+      {
+        "id": "shape_kirjasto_kirjastovaraus_occurrences_workObject_1_kirja",
+        "name": "kirja",
+        "type": "domainStory:workObjectDocument",
+        "pickedColor": "black",
+        "x": 480,
+        "y": 160
+      },
+      {
+        "id": "shape_kirjasto_kirjastovaraus_occurrences_workObject_2_noutoilmoitus",
+        "name": "noutoilmoitus",
+        "type": "domainStory:workObjectDocument",
+        "pickedColor": "black",
+        "x": 480,
+        "y": 480
+      },
+      {
+        "id": "connection_kirjasto_kirjastovaraus_occurrences_0_0",
+        "type": "domainStory:activity",
+        "source": "shape_kirjasto_kirjastovaraus_occurrences_actor_asiakas",
+        "target": "shape_kirjasto_kirjastovaraus_occurrences_workObject_0_varaus",
+        "name": "tekee",
+        "pickedColor": "black",
+        "number": 1,
+        "waypoints": [
+          {
+            "original": {
+              "x": 880,
+              "y": 520
+            },
+            "x": 880,
+            "y": 520
+          },
+          {
+            "original": {
+              "x": 1120,
+              "y": 520
+            },
+            "x": 1120,
+            "y": 520
+          }
+        ]
+      },
+      {
+        "id": "connection_kirjasto_kirjastovaraus_occurrences_0_1",
+        "type": "domainStory:activity",
+        "source": "shape_kirjasto_kirjastovaraus_occurrences_workObject_0_varaus",
+        "target": "shape_kirjasto_kirjastovaraus_occurrences_actor_kirjastonhoitaja",
+        "name": "",
+        "pickedColor": "black",
+        "waypoints": [
+          {
+            "original": {
+              "x": 1120,
+              "y": 547
+            },
+            "x": 1120,
+            "y": 547
+          },
+          {
+            "x": 890,
+            "y": 547
+          },
+          {
+            "x": 890,
+            "y": 570
+          },
+          {
+            "x": 250,
+            "y": 570
+          },
+          {
+            "x": 250,
+            "y": 240
+          },
+          {
+            "original": {
+              "x": 240,
+              "y": 240
+            },
+            "x": 240,
+            "y": 240
+          }
+        ]
+      },
+      {
+        "id": "connection_kirjasto_kirjastovaraus_occurrences_1_0",
+        "type": "domainStory:activity",
+        "source": "shape_kirjasto_kirjastovaraus_occurrences_actor_kirjastonhoitaja",
+        "target": "shape_kirjasto_kirjastovaraus_occurrences_workObject_1_kirja",
+        "name": "siirtää noutohyllyyn",
+        "pickedColor": "black",
+        "number": 2,
+        "waypoints": [
+          {
+            "original": {
+              "x": 240,
+              "y": 200
+            },
+            "x": 240,
+            "y": 200
+          },
+          {
+            "original": {
+              "x": 480,
+              "y": 200
+            },
+            "x": 480,
+            "y": 200
+          }
+        ]
+      },
+      {
+        "id": "connection_kirjasto_kirjastovaraus_occurrences_2_0",
+        "type": "domainStory:activity",
+        "source": "shape_kirjasto_kirjastovaraus_occurrences_actor_kirjastonhoitaja",
+        "target": "shape_kirjasto_kirjastovaraus_occurrences_workObject_2_noutoilmoitus",
+        "name": "lähettää",
+        "pickedColor": "black",
+        "number": 3,
+        "waypoints": [
+          {
+            "original": {
+              "x": 240,
+              "y": 220
+            },
+            "x": 240,
+            "y": 220
+          },
+          {
+            "x": 260,
+            "y": 220
+          },
+          {
+            "x": 260,
+            "y": 520
+          },
+          {
+            "original": {
+              "x": 480,
+              "y": 520
+            },
+            "x": 480,
+            "y": 520
+          }
+        ]
+      },
+      {
+        "id": "connection_kirjasto_kirjastovaraus_occurrences_2_1",
+        "type": "domainStory:activity",
+        "source": "shape_kirjasto_kirjastovaraus_occurrences_workObject_2_noutoilmoitus",
+        "target": "shape_kirjasto_kirjastovaraus_occurrences_actor_asiakas",
+        "name": "",
+        "pickedColor": "black",
+        "waypoints": [
+          {
+            "original": {
+              "x": 560,
+              "y": 520
+            },
+            "x": 560,
+            "y": 520
+          },
+          {
+            "original": {
+              "x": 800,
+              "y": 520
+            },
+            "x": 800,
+            "y": 520
+          }
+        ]
+      }
+    ]
+  }
+}

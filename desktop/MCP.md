@@ -48,3 +48,16 @@ The server accepts [MCP tool calls](https://modelcontextprotocol.io/specificatio
 ## Local checks
 
 After a debug build run `npm --prefix desktop run smoke:mcp`. The [test](mcp-smoke.mjs) starts a separate stdio process, drives a hidden editor with a temporary session directory and exercises all seven tools. To check the packaged server against the same hidden editor, set `DSM_MCP_BINARY` to the installed executable path above.
+
+## Codex modelling experiment
+
+Open the [library reservation diagram](examples/kirjastovaraus.egn) directly or import its [ESDM YAML](examples/kirjastovaraus.esdm.yaml) into the Sentence Occurrences view.
+
+Run `npm --prefix desktop run experiment:codex` from the repository root with a debug app, the installed release, layout dependencies and the Codex registration above. Tested with Codex CLI 0.180.0. The [experiment](codex-experiment.mjs) copies only the DSM executable and arguments into a temporary profile. It uses Codex app-server's experimental tool calls against an isolated WebView. The script supplies the modelling decisions and starts no inference turn.
+
+1. Open a two-sentence draft. The customer requests a reservation and a clerk shelves the book. Inspect the edges and check that none lead back to the customer.
+2. Add the pickup notification and refresh incrementally. Verify its recipient, the source pointer, all four previous coordinates and replay order 1, 2, 3.
+3. Edit a copy of the inspected graph. Rename `virkailija` to `kirjastonhoitaja` and change `ilmoittaa` to `lähettää`. Use the desktop exporter with the original YAML and trace. Compare the entire parsed document to the expected fixture.
+4. Reopen the result, arrange and fit the diagram, and compare the five nodes, five arrows and geometry with the checked-in EGN example.
+
+The check exercises semantic changes on a copy. Persistent identities and conflict-safe writes to a live source buffer remain open. No user file is updated. Setting `DSM_WRITE_EXAMPLE=1` creates the EGN fixture only if absent.

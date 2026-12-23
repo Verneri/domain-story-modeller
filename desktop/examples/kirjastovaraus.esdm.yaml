@@ -1,0 +1,24 @@
+apiVersion: schema.esdm.io/domain-storytelling/v1
+kind: domain-story
+scope: {domain: kirjasto}
+name: kirjastovaraus
+sentences:
+  - sequenceNumber: 1
+    edges:
+      - from: {actor: asiakas}
+        to: {workObject: varaus}
+        label: tekee
+      - from: {workObject: varaus}
+        to: {actor: kirjastonhoitaja}
+  - sequenceNumber: 2
+    edges:
+      - from: {actor: kirjastonhoitaja}
+        to: {workObject: kirja}
+        label: siirtää noutohyllyyn
+  - sequenceNumber: 3
+    edges:
+      - from: {actor: kirjastonhoitaja}
+        to: {workObject: noutoilmoitus}
+        label: lähettää
+      - from: {workObject: noutoilmoitus}
+        to: {actor: asiakas}

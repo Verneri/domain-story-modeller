@@ -13,6 +13,11 @@ const dir = join(
 );
 const [file] = readdirSync(dir);
 const { token } = JSON.parse(readFileSync(join(dir, file), "utf8"));
+if (process.env.DSM_CODEX_EXPERIMENT === "1") {
+  const { experiment } = await import("./codex-experiment.mjs");
+  await experiment(home);
+  process.exit(0);
+}
 const server = spawn(binary, ["--mcp"], {
   env: { ...process.env, HOME: home },
   stdio: ["pipe", "pipe", "inherit"],

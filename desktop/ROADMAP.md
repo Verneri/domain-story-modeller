@@ -24,6 +24,7 @@
 - [x] Expose preview inspection and control through [local MCP tools](MCP.md) with explicit document handles.
 - [x] Synchronize the Neovim cursor and editor arrow selection during live preview.
 - [x] Preserve matched positions, pins and routes during incremental live refresh.
+- [x] Run a [Codex modelling experiment](MCP.md#codex-modelling-experiment) with a traced actor rename and activity label edit on a preview copy.
 - [ ] Return semantic edits to the source with protection against conflicting edits.
 
 ESDM language server development belongs in ESDM-LinkML. No separate MCP client is planned.

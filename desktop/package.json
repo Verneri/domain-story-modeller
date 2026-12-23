@@ -8,6 +8,7 @@
     "build": "cargo tauri build",
     "release:mac": "./release-mac.sh",
     "verify": "npm run check && npm test && npm run build -- --debug --bundles app && npm run smoke",
+    "experiment:codex": "DSM_CODEX_EXPERIMENT=1 npm run smoke:mcp",
     "smoke:mcp": "DSM_MCP_SMOKE=1 DSM_RPC_SMOKE=1 npm run smoke",
     "smoke:rpc": "DSM_RPC_SMOKE=1 npm run smoke",
     "smoke": "src-tauri/target/debug/domain-story-modeller --smoke-test"
