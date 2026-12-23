@@ -80,6 +80,7 @@ export class EditorRpc {
     if (
       ![
         'story.open',
+        'story.inspect',
         'story.layout',
         'story.select',
         'story.replay',
@@ -148,6 +149,20 @@ export class EditorRpc {
     }
     if (!active || params.document !== active.id)
       throw new RpcError(-32004, 'Open the current buffer first');
+    if (method === 'story.inspect') {
+      const objects = this.editor.snapshot().domainStory.businessObjects;
+      const origin = this.changes.origin;
+      return {
+        ...status(),
+        view: origin?.view,
+        sentences: origin?.sentences,
+        pins: [...this.changes.layout.pins],
+        elements: objects.map((object) => ({
+          ...object,
+          references: origin?.trace.get(object.id) ?? [],
+        })),
+      };
+    }
     if (method === 'story.layout') {
       await this.documents.run('arrange', async () => {
         throw Error('File access disabled');

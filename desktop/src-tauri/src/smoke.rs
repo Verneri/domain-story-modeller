@@ -58,15 +58,29 @@ pub fn run(builder: WebviewWindowBuilder<'_, Wry, App>) -> tauri::Result<()> {
 
 pub fn rpc_test(app: tauri::AppHandle) {
     let directory = tempfile::tempdir().expect("private session directory");
-    crate::rpc::start(&app, directory.path()).expect("start test listener");
+    let session = directory
+        .path()
+        .join("Library/Application Support/io.github.verneri.domain-story-modeller");
+    crate::rpc::start(&app, &session).expect("start test listener");
     std::thread::spawn(move || {
-        let status = std::process::Command::new("nvim")
-            .args(["--headless", "-u", "NONE", "-i", "NONE", "-n", "-l"])
-            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../nvim/smoke.lua"))
-            .arg(directory.path())
-            .status();
+        let status = if std::env::var_os("DSM_MCP_SMOKE").is_some() {
+            std::process::Command::new("node")
+                .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../mcp-smoke.mjs"))
+                .arg(
+                    std::env::var_os("DSM_MCP_BINARY")
+                        .unwrap_or_else(|| std::env::current_exe().unwrap().into_os_string()),
+                )
+                .arg(directory.path())
+                .status()
+        } else {
+            std::process::Command::new("nvim")
+                .args(["--headless", "-u", "NONE", "-i", "NONE", "-n", "-l"])
+                .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../nvim/smoke.lua"))
+                .arg(&session)
+                .status()
+        };
         crate::rpc::stop(&app);
-        let clean = directory.path().read_dir().unwrap().next().is_none();
+        let clean = session.read_dir().unwrap().next().is_none();
         app.exit(i32::from(!clean || !status.is_ok_and(|s| s.success())));
     });
 }

@@ -15,6 +15,8 @@ The toolbar retains the web import and export tools. Imports from the toolbar, f
 
 ## Neovim and local control
 
+The macOS app includes a [local MCP server](MCP.md) for inspecting and controlling a preview from an agent.
+
 Choose **File → Start Local JSON-RPC** and run `:DstPreview` in Neovim for live updates or `:DstOpenEgon` for one import. Use Domain Storytelling YAML directly. With dst-preview installed, standalone DST and Markdown or Org dst blocks also work. See [setup, commands and protocol](RPC.md). The listener is optional and disabled by default.
 
 ## Import an ESDM story
@@ -91,6 +93,7 @@ Run these commands from desktop/.
 | `npm run check` | Angular formatting and architecture checks, Rust formatting and Clippy |
 | `npm test` | Angular tests once in headless Chrome and Rust tests |
 | `npm run verify` | Both checks followed by a production Angular build packaged in a debug macOS app and the native smoke test |
+| `npm run smoke:mcp` | Exercise seven MCP tools against an isolated editor |
 | `npm run smoke:rpc` | Test local control with headless Neovim and a debug WebView |
 | `npm run smoke` | Rerun the previously built debug binary with its embedded tests |
 | `npm run release:mac` | Build and verify the release app, then reveal it in Finder |

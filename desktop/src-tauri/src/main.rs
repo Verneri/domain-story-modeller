@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod documents;
+#[cfg(target_os = "macos")]
+mod mcp;
 mod rpc;
 #[cfg(debug_assertions)]
 mod smoke;
@@ -109,6 +111,14 @@ fn route_close(app: &AppHandle) -> bool {
 }
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mcp")) {
+        if let Err(error) = mcp::run() {
+            eprintln!("MCP stdio: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     tauri::Builder::default()
         .manage(Mutex::new(documents::Documents::default()))
         .manage(rpc::Control::default())

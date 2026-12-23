@@ -56,6 +56,7 @@ Send one UTF-8 JSON-RPC 2.0 request terminated by a newline per connection. Read
 | --- | --- | --- |
 | editor.status | none | title, dirty flag, remote document and version, selectedIndex for a single source arrow or null |
 | story.open | text, nonnegative integer version, optional view (occurrences or shared), previous document for refresh, optional incremental boolean | new opaque document handle, version, title, sentence count and source lines |
+| story.inspect | document | status, view, sentence positions, pins and diagram elements with source references |
 | story.select | document, index | source index, sequence number, line, highlighted IDs |
 | story.replay | document, index | same result in sequence order with ties in source order |
 | story.layout | document | document handle |

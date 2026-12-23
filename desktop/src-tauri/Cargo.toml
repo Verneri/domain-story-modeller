@@ -14,3 +14,6 @@ rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 tauri = { version = "2", features = [] }
 tempfile = "3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"

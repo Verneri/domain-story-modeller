@@ -21,7 +21,7 @@
 - [x] Preview Markdown and Org DST blocks through the shared CLI with live refresh and source navigation.
 - [ ] Connect Neovim to the shared LSP for Markdown and Org. Reuse the language server in VS Code.
 - [x] Add [opt-in local JSON-RPC and Neovim commands](RPC.md) for YAML buffer import, selection, replay and layout.
-- [ ] Expose the same operations through MCP with explicit document access.
+- [x] Expose preview inspection and control through [local MCP tools](MCP.md) with explicit document handles.
 - [x] Synchronize the Neovim cursor and editor arrow selection during live preview.
 - [x] Preserve matched positions, pins and routes during incremental live refresh.
 - [ ] Return semantic edits to the source with protection against conflicting edits.
