@@ -1,0 +1,38 @@
+# Domain Story Modeller for macOS
+
+This Tauri 2 shell packages the existing Angular app. The root web workflow is unchanged. The shell currently uses the web editor's own import, export and storage behavior. It has no native filesystem commands or control server.
+
+## Setup
+
+Install Node.js 24, Chrome, Xcode Command Line Tools, stable Rust with Clippy and rustfmt, and the Tauri 2 CLI. From the repository root run the following commands, skipping the Cargo install if cargo tauri --version already reports 2.x.
+
+```sh
+cargo install tauri-cli --version '^2' --locked
+npm ci
+npm --prefix desktop run dev
+```
+
+The development command starts Angular on localhost port 4200. Leave that port free. The desktop package has no npm dependencies.
+
+## Local verification
+
+Run these commands from desktop/.
+
+| Command | What it runs |
+| --- | --- |
+| `npm run check` | Angular formatting and architecture checks, Rust formatting and Clippy |
+| `npm test` | Angular tests once in headless Chrome and Rust tests |
+| `npm run verify` | Both checks followed by a production Angular build packaged in a debug macOS app |
+| `npm run build -- --bundles app` | Release macOS app without a disk image |
+
+The first run downloads Rust dependencies. Karma uses port 9876. No GitHub Actions runner or Docker daemon is required.
+
+After verification, stop any development server and launch the bundle from desktop/.
+
+```sh
+open "src-tauri/target/debug/bundle/macos/Domain Story Modeller.app"
+```
+
+Check that the canvas, icons and toolbar appear, add an actor, move it and undo the move. For changes to file handling, also open a disposable story, save a copy, reopen it and confirm cancelling a save preserves pending edits.
+
+See [upstream integration](UPSTREAM.md) and the [roadmap](ROADMAP.md).

@@ -1,0 +1,13 @@
+# Desktop roadmap
+
+- [x] Isolated Tauri shell and local verification commands.
+- [ ] Verify file import, export, drag and drop, autosave recovery, external links and unsaved changes in the native WebView.
+- [ ] Expose editor commands and queries through one adapter to upstream services. Preserve undo history for edits.
+- [ ] Add native Open, Save and Save As for .egn files. Mark documents clean only after successful writes.
+- [ ] Import ESDM Domain Storytelling v1 YAML with automatic layout and manual repositioning. Test with existing stories.
+- [ ] Export validated .esdm.yaml and test semantic round trips. Flag unsupported classifications and ambiguous names.
+- [ ] Evaluate optional layout files and incremental layout that retains manually placed objects.
+- [ ] Add opt-in local JSON-RPC for Neovim, then MCP over the same editor operations. Start with read-only queries. Restrict access to authorized documents.
+- [ ] Explore two-way selection and live previews with protection against conflicting edits.
+
+ESDM language server development belongs in ESDM-LinkML. No separate MCP client is planned.
