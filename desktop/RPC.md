@@ -6,25 +6,33 @@ Start **File → Start Local JSON-RPC** in the running macOS app. The menu chang
 
 For LazyVim, copy [the local plugin specification](nvim/lazy.lua) to a new file under `~/.config/nvim/lua/plugins/` and restart Neovim. The plugin ships inside the installed app. Other Neovim configurations can prepend `/Applications/Domain Story Modeller.app/Contents/Resources/nvim` to `vim.opt.runtimepath` at startup. The plugin uses vim.uv and vim.json. Tested with Neovim 0.13.
 
-Open a single Domain Storytelling v1 YAML document. The plugin sends the entire current buffer on explicit request, including unsaved edits. It does not read or write the source file.
+Open a single Domain Storytelling v1 YAML document, a DST buffer or a supported DST block. Commands use unsaved buffer contents. It does not read or write the source file.
 
 | Command | Result |
 | --- | --- |
 | `:DstOpenEgon` | Open or refresh a diagram with sentence-local work objects |
 | `:DstOpenEgon shared` | Merge work objects by name for display |
-| `:DstSelect 3` | Highlight the third sentence in source order and move to its YAML line |
+| `:DstPreview [shared\|occurrences]` | Start live updates for this buffer or the DST block at the cursor |
+| `:DstPreviewStop` | Stop live updates and clear preview diagnostics |
+| `:DstSelect 3` | Highlight the third sentence in source order and move to its source line |
 | `:DstReplay` | Step through sequence order and wrap after the last sentence |
 | `:DstReplay 2` | Go to the second step in sequence order |
 | `:DstLayout` | Apply the editor's undoable layout with pins respected |
 | `:DstFit` | Fit the diagram in the viewport |
 
-Refresh after changing the buffer. Selection and replay use the original source snapshot. Source positions refer to the first line of the sentence mapping. A changed editor drawing must be saved before replacing it. Save any layout you want to keep and release pins before reopening. Refresh calculates a new layout. No editor edits are sent back to the buffer. To use the YAML export, choose **File → Export ESDM YAML Copy…**.
+With `:DstOpenEgon`, refresh manually after changing the buffer. Selection and replay use the original source snapshot. Source positions refer to the first line of the sentence mapping. A changed editor drawing must be saved before replacing it. Save any layout you want to keep and release pins before reopening. Refresh calculates a new layout. No editor edits are sent back to the buffer. To use the YAML export, choose **File → Export ESDM YAML Copy…**.
+
+## Live preview
+
+Run `:DstPreview` once. Changes refresh after 400 ms of inactivity (configure with `vim.g.dst_preview_delay_ms`). Only one preview runs per Neovim instance. Another open or preview command, unloading the buffer or changing its filename stops the previous watch. A request already sent can finish. Parser errors appear as buffer diagnostics. Correct the input to resume. After an editor conflict or connection failure, resolve it and run the command again.
 
 ## Optional DST input
 
 For a standalone `.dst` buffer or a buffer with filetype `dst`, the same commands can use ESDM-LinkML’s external Rust parser. Build `dst-preview` in that workspace and put it on PATH, or set `vim.g.dst_preview_cli` to its absolute executable path. No second grammar is bundled. The client runs `dst-preview --trace -` on stdin and checks the buffer version before sending the document as JSON, which the YAML importer accepts. A parser error leaves the previous diagram in place.
 
-Neovim maps the returned source index to the original DST line with `sourceMap["/sentences/<index>"].line + 1`. Column ranges are unused. The desktop source dialog refers to generated JSON for this input. The export produces an ESDM copy and does not rewrite DST syntax. Markdown and Org block extraction, automatic refresh on typing and bidirectional editing are outside this version.
+In Markdown (.md or .markdown), place the cursor inside a fenced `dst` block. Backticks and tildes work with up to three leading spaces. In Org use `#+begin_src dst` and `#+end_src`. Include a complete story in each block. Only the selected block body goes to the parser. Moving the cursor does not switch blocks. Run the command again to select another block or after replacing a delimiter.
+
+Neovim maps the returned source index to the original DST line with `sourceMap["/sentences/<index>"].line + 1` plus the opening delimiter’s line number for embedded input. Column ranges are unused. The desktop source dialog refers to generated JSON for this input. The export produces an ESDM copy and does not rewrite DST syntax. Editing is one-way from Neovim to DSM.
 
 ## Protocol
 
@@ -62,3 +70,5 @@ npm run smoke:rpc
 ```
 
 The optional test expects four sentences, selects sentence 45 at line 10, verifies five selected elements (three nodes and two arrows), then checks that invalid DST input leaves the last document active.
+
+The same fixture exercises live Markdown and Org previews, prose edits, source offsets, parser error recovery, stopping before a pending refresh and invalid delimiters.

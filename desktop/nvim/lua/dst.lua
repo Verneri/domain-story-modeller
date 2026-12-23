@@ -59,41 +59,130 @@ local function notify(err)
   vim.notify(err.message, vim.log.levels.ERROR, {title = 'Domain Story Modeller'})
 end
 
-function M.open(view)
-  local buf = vim.api.nvim_get_current_buf()
+local api = vim.api
+local input = require('dst.input')
+local diagnostics = api.nvim_create_namespace('dst.preview')
+local active, sending, pending
+
+local function cancel_timer(s)
+  if s.timer and not s.timer:is_closing() then s.timer:close() end
+  s.timer = nil
+end
+
+function M.stop()
+  local s = active
+  active, pending = nil, nil
+  if not s then return end
+  if s.group then api.nvim_del_augroup_by_id(s.group) end
+  cancel_timer(s)
+  input.clear(s.buf)
+  vim.diagnostic.reset(diagnostics, s.buf)
+end
+
+local function refresh(s)
+  if active ~= s then return end
+  -- Every successful open rotates the document handle, even if the buffer
+  -- changed in flight. Wait for that handle before sending the latest edit.
+  if sending then pending = s return end
+  local buf = s.buf
+  local version = api.nvim_buf_get_changedtick(buf)
+  if version == s.requested then return end
+  s.requested = version
+  local function current()
+    return active == s and api.nvim_buf_is_loaded(buf) and api.nvim_buf_get_changedtick(buf) == version
+  end
+  local text, offset = input.read(buf, s.input)
+  local function invalid(message, line)
+    if not s.live then return notify({message = message}) end
+    vim.diagnostic.set(diagnostics, buf, {{
+      lnum = math.min(offset + (line or 0), api.nvim_buf_line_count(buf) - 1),
+      col = 0, message = message, source = 'DST', severity = vim.diagnostic.severity.ERROR,
+    }})
+  end
+  if not text then return invalid('Check the dst block delimiters or restart :DstPreview.') end
   local state = vim.b[buf].dst_story
-  local version = vim.api.nvim_buf_get_changedtick(buf)
-  local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
-  if vim.bo[buf].endofline then text = text .. '\n' end
+  if state and s.text == text then
+    -- Surrounding prose moved the block. Only source navigation changes.
+    state.offset, state.version = offset, version
+    vim.b[buf].dst_story = state
+    return vim.diagnostic.reset(diagnostics, buf)
+  end
   local function send(document, source_map)
-    if not vim.api.nvim_buf_is_valid(buf) or vim.api.nvim_buf_get_changedtick(buf) ~= version then return end
-    M.request('story.open', {text = document, view = view, version = version, document = state and state.document}, function(result, err)
-      if not vim.api.nvim_buf_is_valid(buf) then return end
-      if err then
-        if err.code == -32004 then vim.b[buf].dst_story = nil end
-        return notify(err)
+    if not current() then return end
+    sending = true
+    M.request('story.open', {text = document, view = s.view, version = version, document = state and state.document}, function(result, err)
+      sending = false
+      if api.nvim_buf_is_loaded(buf) then
+        if not err then
+          result.source_map, result.offset = source_map, offset
+          vim.b[buf].dst_story = result
+          s.text = text
+          if current() then
+            vim.diagnostic.reset(diagnostics, buf)
+            if not s.live or not s.started then vim.notify(result.title .. ' · ' .. result.sentences .. ' sentences') end
+            s.started = true
+          end
+        elseif active == s then
+          if err.code == -32000 then
+            if current() then invalid(err.message) end
+          else
+            if err.code == -32004 then vim.b[buf].dst_story = nil end
+            M.stop()
+            notify(err)
+          end
+        end
       end
-      result.source_map = source_map
-      vim.b[buf].dst_story = result
-      vim.notify(result.title .. ' · ' .. result.sentences .. ' sentences')
+      local next_session = pending
+      pending = nil
+      if next_session then refresh(next_session) end
     end)
   end
-  if not vim.api.nvim_buf_get_name(buf):match('%.dst$') and vim.bo[buf].filetype ~= 'dst' then
-    return send(text)
-  end
+  if not s.input.dst then return send(text) end
   local cli = vim.g.dst_preview_cli or vim.fn.exepath('dst-preview')
   if cli == '' or vim.fn.executable(cli) ~= 1 then
+    M.stop()
     return notify({message = 'Set vim.g.dst_preview_cli to the ESDM-LinkML dst-preview executable.'})
   end
   vim.system({cli, '--trace', '-'}, {stdin = text, text = true, timeout = 10000}, vim.schedule_wrap(function(proc)
-    if not vim.api.nvim_buf_is_valid(buf) or vim.api.nvim_buf_get_changedtick(buf) ~= version then return end
-    if proc.code ~= 0 then return notify({message = proc.stderr ~= '' and proc.stderr or 'DST parser failed'}) end
+    if not current() then return end
+    if proc.code ~= 0 then
+      local parsed, err = pcall(vim.json.decode, proc.stderr)
+      if parsed and type(err) == 'table' and err.message then return invalid(err.message, (err.range or {}).line) end
+      return invalid(proc.stderr ~= '' and proc.stderr or 'DST parser failed')
+    end
     local ok, trace = pcall(vim.json.decode, proc.stdout)
     if not ok or type(trace) ~= 'table' or type(trace.document) ~= 'table' or type(trace.sourceMap) ~= 'table' then
-      return notify({message = 'Invalid dst-preview trace'})
+      return invalid('Invalid dst-preview trace')
     end
     send(vim.json.encode(trace.document), trace.sourceMap)
   end))
+end
+
+function M.open(view, live)
+  M.stop()
+  local buf = api.nvim_get_current_buf()
+  local source, err = input.capture(buf)
+  if not source then return notify({message = err}) end
+  local s = {buf = buf, view = view, input = source, live = live}
+  active = s
+  s.group = api.nvim_create_augroup('DstPreview', {clear = true})
+  api.nvim_create_autocmd({'BufUnload', 'BufFilePre'}, {buffer = buf, group = s.group, callback = M.stop})
+  if live then
+    api.nvim_create_autocmd({'TextChanged', 'TextChangedI', 'TextChangedP'}, {
+      buffer = buf, group = s.group, callback = function()
+        cancel_timer(s)
+        pending = nil
+        local timer
+        timer = vim.defer_fn(function()
+          if s.timer ~= timer then return end
+          s.timer = nil
+          refresh(s)
+        end, vim.g.dst_preview_delay_ms or 400)
+        s.timer = timer
+      end,
+    })
+  end
+  refresh(s)
 end
 
 function M.command(method, number)
@@ -111,7 +200,7 @@ function M.command(method, number)
       if state.source_map then
         local span = state.source_map['/sentences/' .. result.index]
         if not span then return notify({message = 'Missing DST sentence location'}) end
-        line = span.line + 1
+        line = span.line + 1 + (state.offset or 0)
       end
       vim.api.nvim_win_set_cursor(0, {line, 0})
       state.next = (index + 1) % state.sentences

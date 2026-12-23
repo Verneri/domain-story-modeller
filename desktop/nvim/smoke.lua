@@ -61,6 +61,61 @@ if vim.env.DSM_DST_PREVIEW and vim.env.DSM_DST_FIXTURE then
   vim.notify = original
   assert(request('editor.status', {}).document == doc)
   print('DST trace and invalid-input check passed')
+  local fixture = vim.fn.readfile(vim.env.DSM_DST_FIXTURE)
+  local function edit(first, last, lines)
+    vim.api.nvim_buf_set_lines(0, first, last, false, lines)
+    vim.api.nvim_exec_autocmds('TextChangedI', {buffer = 0})
+  end
+  local function updated()
+    return vim.b.dst_story.version == vim.api.nvim_buf_get_changedtick(0)
+  end
+  local function opened()
+    assert(vim.wait(10000, updated), 'live refresh ' .. vim.inspect(vim.diagnostic.get(0)))
+    assert(doc ~= vim.b.dst_story.document)
+    doc = vim.b.dst_story.document
+  end
+  vim.g.dst_preview_delay_ms = 50
+  vim.bo.filetype = 'markdown'
+  local lines = {'# Notes', '````md', '```dst', 'example', '```', '````', '  ~~~dst'}
+  for _, line in ipairs(fixture) do table.insert(lines, '  ' .. line) end
+  vim.list_extend(lines, {'  ~~~~', 'private notes', '```dst', 'invalid', '```'})
+  edit(0, -1, lines)
+  vim.api.nvim_win_set_cursor(0, {8, 0})
+  vim.cmd('DstPreview shared')
+  opened()
+  vim.api.nvim_win_set_cursor(0, {1, 0})
+  edit(0, 0, {'prose'})
+  assert(vim.wait(1500, updated) and vim.b.dst_story.document == doc, 'prose edit')
+  vim.cmd('DstReplay 3')
+  assert(vim.wait(3000, function() return vim.fn.line('.') == 18 end), 'Markdown source offset')
+  edit(8, 9, {'invalid'})
+  local ns = vim.api.nvim_create_namespace('dst.preview')
+  local function errors() return vim.diagnostic.get(0, {namespace = ns}) end
+  assert(vim.wait(4000, function() return #errors() == 1 end), 'live diagnostic')
+  assert(errors()[1].lnum == 8 and request('editor.status', {}).document == doc)
+  edit(8, 9, {'story temporary'})
+  edit(8, 9, {'story updated'})
+  opened()
+  assert(#errors() == 0 and vim.b.dst_story.title == 'updated')
+  edit(8, 9, {'story stopped'})
+  vim.cmd('DstPreviewStop')
+  vim.wait(200)
+  assert(not updated() and request('editor.status', {}).document == doc)
+  vim.bo.filetype = 'org'
+  lines = {'* Story', '#+BEGIN_SRC dst :results silent'}
+  vim.list_extend(lines, fixture)
+  vim.list_extend(lines, {'#+END_SRC', '* Notes'})
+  edit(0, -1, lines)
+  vim.api.nvim_win_set_cursor(0, {3, 0})
+  vim.cmd('DstPreview')
+  opened()
+  vim.cmd('DstSelect 3')
+  assert(vim.wait(3000, function() return vim.fn.line('.') == 12 end), 'Org source offset')
+  edit(2 + #fixture, 3 + #fixture, {'broken'})
+  assert(vim.wait(1500, function() return #errors() == 1 end), 'broken block')
+  assert(request('editor.status', {}).document == doc)
+  vim.cmd('DstPreviewStop')
+  print('Markdown and Org live preview tests passed')
 end
 request('story.layout', {document=doc})
 request('editor.fit', {document=doc})

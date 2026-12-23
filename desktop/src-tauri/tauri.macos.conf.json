@@ -3,6 +3,7 @@
     "targets": ["app"],
     "resources": {
       "../nvim/lua/dst.lua": "nvim/lua/dst.lua",
+      "../nvim/lua/dst/input.lua": "nvim/lua/dst/input.lua",
       "../nvim/plugin/dst.lua": "nvim/plugin/dst.lua"
     }
   }

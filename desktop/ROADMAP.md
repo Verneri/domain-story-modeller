@@ -18,9 +18,10 @@
 - [ ] Evaluate layout file identity across views and revisions, including partially matching IDs.
 - [ ] Agree on a shared story graph and conversion fixtures with ESDM-LinkML. See [the proposed engine and client design](SHARED-MODEL.md).
 - [x] Use the external ESDM-LinkML dst-preview CLI and source map for standalone DST buffers.
-- [ ] Connect a thin Neovim client to the shared CLI and LSP for Markdown and Org. Reuse the language server in VS Code.
+- [x] Preview Markdown and Org DST blocks through the shared CLI with live refresh and source navigation.
+- [ ] Connect Neovim to the shared LSP for Markdown and Org. Reuse the language server in VS Code.
 - [x] Add [opt-in local JSON-RPC and Neovim commands](RPC.md) for YAML buffer import, selection, replay and layout.
 - [ ] Expose the same operations through MCP with explicit document access.
-- [ ] Explore two-way selection and live previews with protection against conflicting edits.
+- [ ] Explore two-way selection and editing with protection against conflicting edits.
 
 ESDM language server development belongs in ESDM-LinkML. No separate MCP client is planned.
