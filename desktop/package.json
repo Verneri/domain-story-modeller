@@ -1,0 +1,11 @@
+{
+  "name": "domain-story-modeller-desktop",
+  "private": true,
+  "scripts": {
+    "dev": "cargo tauri dev",
+    "check": "npm --prefix .. run format:check && npm --prefix .. run archlint && cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings",
+    "test": "npm --prefix .. test -- --watch=false --browsers=ChromeHeadless && cargo test --manifest-path src-tauri/Cargo.toml --locked",
+    "build": "cargo tauri build",
+    "verify": "npm run check && npm test && npm run build -- --debug --bundles app"
+  }
+}
