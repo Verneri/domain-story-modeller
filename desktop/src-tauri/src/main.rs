@@ -51,6 +51,13 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         &esdm,
         &MenuItem::with_id(
             app,
+            "exportEsdm",
+            "Export ESDM YAML Copy…",
+            true,
+            None::<&str>,
+        )?,
+        &MenuItem::with_id(
+            app,
             "source",
             "Show ESDM Source Location…",
             true,
@@ -98,6 +105,7 @@ fn main() {
         .manage(AtomicBool::new(false))
         .invoke_handler(tauri::generate_handler![
             documents::open_esdm,
+            documents::export_esdm,
             documents::show_source,
             documents::open_layout,
             documents::save_layout,
@@ -111,7 +119,7 @@ fn main() {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "close" if !route_close(app) => app.exit(0),
             action @ ("open" | "save" | "saveAs" | "pin" | "unpin" | "arrange" | "saveLayout"
-            | "loadLayout" | "occurrences" | "shared" | "source") => {
+            | "loadLayout" | "occurrences" | "shared" | "source" | "exportEsdm") => {
                 let _ = app.emit("document-action", action);
             }
             _ => {}

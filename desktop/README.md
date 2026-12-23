@@ -23,6 +23,17 @@ Use **Layout → Load Layout…** to restore a layout previously saved from the 
 
 **Save** asks for a new EGN destination on first save. It cannot write to YAML. The editor uses generic Person and Document icons. Groups, annotations and other source-only metadata remain in the original YAML and in the in-memory source snapshot. They are not represented in the EGN copy. The importer checks projection inputs, not the entire ESDM schema. Multi-document files and YAML aliases are unsupported.
 
+## Export an edited ESDM copy
+
+After importing YAML, use **File → Export ESDM YAML Copy…** and choose a new filename ending in `.esdm.yaml`. The app uses the original import snapshot. It never replaces an existing YAML file. Reimport the exported copy to use it as the next source. An EGN opened by itself has no YAML source trace.
+
+- Rename actors using lowercase ESDM names such as `sales-agent`. All original actor references are updated, including implicit actors.
+- Edit an activity label without changing its number. Clearing an existing label removes the field. Unchanged empty and absent labels stay distinct.
+- Changes to work object names, story properties, numbering, element types or graph structure block export. Use EGN to keep those edits.
+- Visual edits stay in EGN or a separate layout file. YAML export leaves the EGN dirty flag alone.
+
+Without semantic edits the copy preserves the input text. After edits the YAML library may reformat the document. The exporter reparses it and checks the resulting structure against the intended edits. This check covers the supported projection and does not run the official ESDM linter. Renaming actors can invalidate layout IDs on reimport.
+
 ## Layout menu on the experiment branch
 
 1. Select one or more actors or work objects. Choose **Layout → Pin Selected Nodes**. A dashed teal outline marks each pinned node. Dragging a pinned node manually changes its anchor.

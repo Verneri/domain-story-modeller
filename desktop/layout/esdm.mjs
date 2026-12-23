@@ -134,3 +134,88 @@ export async function importStory(text, view) {
   story.businessObjects = await fullLayout(story.businessObjects);
   return { source, trace, contents: JSON.stringify({ domainStory: story }) };
 }
+
+// Resolve edits against the imported source snapshot, never by label or number.
+export function exportStory({ text, view, baseline, trace }, current) {
+  function check(ok, reason) {
+    if (!ok)
+      throw Error(
+        "Cannot export ESDM: " + reason + ". Save an EGN copy instead.",
+      );
+  }
+  for (const key of ["title", "description", "scope"]) {
+    check(
+      JSON.stringify(current[key]) === JSON.stringify(baseline[key]),
+      key + " changed",
+    );
+  }
+  const live = new Map(current.businessObjects.map((o) => [o.id, o]));
+  check(
+    live.size === current.businessObjects.length &&
+      live.size === baseline.businessObjects.length,
+    "elements added or removed",
+  );
+  const actors = new Set();
+  const edits = [];
+  for (const before of baseline.businessObjects) {
+    const after = live.get(before.id);
+    check(
+      after &&
+        before.type === after.type &&
+        before.source === after.source &&
+        before.target === after.target,
+      "element or connection changed",
+    );
+    const refs = trace.get(before.id);
+    check(refs?.length, "missing source trace");
+    const changed = before.name !== after.name;
+    if (before.type.startsWith("domainStory:actor")) {
+      check(
+        typeof after.name === "string" && /^[a-z][a-z0-9-]*$/.test(after.name),
+        "actor names must be lowercase ESDM identifiers",
+      );
+      check(!actors.has(after.name), "duplicate actor name " + after.name);
+      actors.add(after.name);
+      if (changed)
+        for (const { path } of refs) {
+          edits.push({
+            path: path + (path.startsWith("/actors/") ? "/name" : "/actor"),
+            value: after.name,
+          });
+        }
+    } else if (before.source) {
+      check(
+        (before.number ?? null) === (after.number ?? null),
+        "activity number changed",
+      );
+      if (changed) {
+        check(typeof after.name === "string", "invalid activity text");
+        edits.push({
+          path: refs[0].path + "/label",
+          value: after.name || undefined,
+        });
+      }
+    } else check(!changed, "work object renamed");
+  }
+  if (!edits.length) return text;
+  const doc = parseDocument(text);
+  const expected = doc.toJS({ maxAliasCount: 0 });
+  for (const { path, value } of edits) {
+    const keys = path.slice(1).split("/");
+    const field = keys.at(-1);
+    const parent = keys.slice(0, -1).reduce((obj, key) => obj[key], expected);
+    if (value === undefined) {
+      doc.deleteIn(keys);
+      delete parent[field];
+    } else {
+      doc.setIn(keys, value);
+      parent[field] = value;
+    }
+  }
+  const result = doc.toString({ lineWidth: 0 });
+  check(
+    JSON.stringify(project(result, view).source) === JSON.stringify(expected),
+    "source verification failed",
+  );
+  return result;
+}

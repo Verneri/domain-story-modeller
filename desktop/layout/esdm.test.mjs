@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { importStory, project } from "./esdm.mjs";
+import { importStory, project, exportStory } from "./esdm.mjs";
 import { capture, restore } from "./sidecar.mjs";
 
 const yaml = `apiVersion: schema.esdm.io/domain-storytelling/v1
@@ -92,7 +92,18 @@ if (process.env.DSM_ESDM_EXPERIMENT_013) {
       const input = readFileSync(file, "utf8");
       for (const view of ["shared", "occurrences"]) {
         const { contents, trace, source } = await importStory(input, view);
-        const objects = JSON.parse(contents).domainStory.businessObjects;
+        const baseline = JSON.parse(contents).domainStory;
+        const objects = baseline.businessObjects;
+        const origin = { text: input, view, baseline, trace };
+        assert.equal(exportStory(origin, baseline), input);
+        const current = structuredClone(baseline);
+        current.businessObjects.find((o) =>
+          o.type.startsWith("domainStory:actor"),
+        ).name = "renamed-actor";
+        current.businessObjects.find((o) => o.source && o.name).name =
+          "lähettää: testin";
+        const edited = project(exportStory(origin, current), view);
+        assert.equal(edited.trace.size, trace.size);
         const { nodes, edges } = capture(objects, new Set());
         const refs = edges.map((edge) => trace.get(edge.id)[0].path);
         const expected = source.sentences.flatMap((s, i) =>
@@ -108,3 +119,57 @@ if (process.env.DSM_ESDM_EXPERIMENT_013) {
     }
   });
 }
+
+test("export only addressed edits, including implicit actors and parallel edges", () => {
+  for (const view of ["shared", "occurrences"]) {
+    const text =
+      "# header\n" +
+      yaml.replace("label: prepares", "label: prepares # retained");
+    const { source, trace, story: baseline } = project(text, view);
+    const origin = { text, view, trace, baseline };
+    const current = structuredClone(baseline);
+    const nodes = current.businessObjects.filter((o) => !o.source);
+    const arrows = current.businessObjects.filter((o) => o.source);
+    nodes[0].x = 500;
+    assert.equal(exportStory(origin, current), text);
+    nodes.find((o) => o.name === "seller").name = "vendor";
+    nodes.find((o) => o.name === "buyer").name = "recipient";
+    arrows[2].name = "lähettää: #1";
+    const copy = exportStory(origin, current);
+    assert.ok(copy.includes("# retained"));
+    const expected = structuredClone(source);
+    expected.actors[0].name = "vendor";
+    for (const sentence of expected.sentences)
+      sentence.edges[0].from.actor = "vendor";
+    expected.sentences[0].edges[1].to.actor = "recipient";
+    expected.sentences[1].edges[0].label = "lähettää: #1";
+    assert.deepEqual(project(copy, view).source, expected);
+    arrows[0].name = "";
+    arrows[1].name = "receives";
+    delete expected.sentences[0].edges[0].label;
+    expected.sentences[0].edges[1].label = "receives";
+    assert.deepEqual(
+      project(exportStory(origin, current), view).source,
+      expected,
+    );
+  }
+});
+test("reject ambiguous renames, topology and unsupported semantic changes", () => {
+  const view = "shared";
+  const { trace, story: baseline } = project(yaml, view);
+  for (const edit of [
+    (a) => a.pop(),
+    (a) => (a[0].name = "buyer"),
+    (a) => (a[0].name = "Bad Actor"),
+    (a) => (a[1].name = "invoice"),
+    (a) => (a.at(-1).number = 9),
+    (a) => (a.at(-1).target = a[0].id),
+  ]) {
+    const current = structuredClone(baseline);
+    edit(current.businessObjects);
+    assert.throws(
+      () => exportStory({ text: yaml, baseline, view, trace }, current),
+      /Cannot export/,
+    );
+  }
+});

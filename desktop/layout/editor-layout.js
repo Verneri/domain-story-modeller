@@ -103,3 +103,8 @@ export async function importEsdm(text, view) {
   const { importStory } = await import("./esdm.mjs");
   return importStory(text, view);
 }
+
+export async function exportEsdm(origin, current) {
+  const { exportStory } = await import("./esdm.mjs");
+  return exportStory(origin, current);
+}

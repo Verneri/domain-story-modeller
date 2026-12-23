@@ -138,6 +138,48 @@ pub async fn open_esdm() -> Result<Option<(String, String)>, String> {
     Ok(Some((name, text)))
 }
 
+fn write_esdm_copy(path: &Path, contents: &str) -> Result<(), String> {
+    if !path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .ends_with(".esdm.yaml")
+    {
+        return Err("Choose a filename ending in .esdm.yaml".into());
+    }
+    let mut temp = NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))
+        .map_err(|e| e.to_string())?;
+    temp.write_all(contents.as_bytes())
+        .map_err(|e| e.to_string())?;
+    temp.as_file().sync_all().map_err(|e| e.to_string())?;
+    temp.persist_noclobber(path)
+        .map_err(|e| format!("Choose a new file for the ESDM copy: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn export_esdm(
+    _files: State<'_, Mutex<Documents>>,
+    name: String,
+    contents: String,
+) -> Result<bool, String> {
+    let name = name.replace(['/', '\\', ':', '\0'], "-");
+    #[cfg(debug_assertions)]
+    if let Some(dir) = &_files.lock().unwrap().smoke_dir {
+        return write_esdm_copy(&dir.path().join(name), &contents).map(|_| true);
+    }
+    let Some(file) = AsyncFileDialog::new()
+        .add_filter("ESDM domain story", &["yaml"])
+        .set_file_name(name)
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    write_esdm_copy(file.path(), &contents)?;
+    Ok(true)
+}
+
 #[tauri::command]
 pub async fn show_source(window: WebviewWindow, message: String) {
     AsyncMessageDialog::new()
@@ -258,6 +300,16 @@ pub async fn confirm_changes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn yaml_exports_require_a_new_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("story.esdm.yaml");
+        write_esdm_copy(&path, "original").unwrap();
+        assert!(write_esdm_copy(&path, "changed").is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), "original");
+        assert!(write_esdm_copy(&dir.path().join("other.egn"), "wrong").is_err());
+    }
+
     #[test]
     fn layout_files_are_separate_from_stories_and_other_json() {
         assert!(check_layout(Path::new("story.layout.json")).is_ok());

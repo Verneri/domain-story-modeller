@@ -19,3 +19,15 @@ export function importEsdm(
   trace: Map<string, { path: string; line: number }[]>;
   contents: string;
 }>;
+
+export interface ImportedStory {
+  filename: string;
+  text: string;
+  view: 'shared' | 'occurrences';
+  baseline: unknown;
+  trace: Map<string, { path: string; line: number }[]>;
+}
+export function exportEsdm(
+  origin: ImportedStory,
+  current: unknown,
+): Promise<string>;

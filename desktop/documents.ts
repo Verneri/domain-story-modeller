@@ -1,4 +1,9 @@
-import { EditorLayout, importEsdm } from './layout/editor-layout.js';
+import {
+  EditorLayout,
+  importEsdm,
+  exportEsdm,
+  type ImportedStory,
+} from './layout/editor-layout.js';
 import { inject, Injectable, signal } from '@angular/core';
 import { INITIAL_TITLE } from 'src/app/domain/entities/constants';
 import { DirtyFlagService } from 'src/app/tools/modeler/services/dirty-flag.service';
@@ -16,6 +21,7 @@ export type Action =
   | 'shared'
   | 'occurrences'
   | 'source'
+  | 'exportEsdm'
   | LayoutAction
   | 'open'
   | 'save'
@@ -30,11 +36,7 @@ export type Invoke = <T>(
 export class DesktopChanges extends DirtyFlagService {
   readonly file = signal<Handle | null>(null);
   generation = 0;
-  origin?: {
-    filename: string;
-    source: unknown;
-    trace: Map<string, { path: string; line: number }[]>;
-  };
+  origin?: ImportedStory;
   layout = new EditorLayout();
 
   // Upstream download links call makeClean even if the user cancels the download.
@@ -96,6 +98,23 @@ export class Documents {
         return;
       }
 
+      if (action === 'exportEsdm') {
+        const origin = this.changes.origin;
+        if (!origin) return 'Import an ESDM story before exporting YAML.';
+        const contents = await exportEsdm(
+          origin,
+          this.editor.snapshot().domainStory,
+        );
+        if (this.changes.origin !== origin) return;
+        const saved = await invoke<boolean>('export_esdm', {
+          name: origin.filename.replace(/\.esdm\.yaml$/, '-edited.esdm.yaml'),
+          contents,
+        });
+        if (saved)
+          return 'ESDM copy exported. Save the diagram and layout separately.';
+        return;
+      }
+
       if (action === 'source') {
         const origin = this.changes.origin;
         if (!origin) return 'Import an ESDM story first.';
@@ -148,7 +167,7 @@ export class Documents {
         const result = await invoke<[string, string] | null>('open_esdm');
         if (!result) return;
         const [filename, text] = result;
-        const { contents, trace, source } = await importEsdm(text, action);
+        const { contents, trace } = await importEsdm(text, action);
         if (
           generation !== this.changes.generation ||
           before !== this.serialize()
@@ -159,7 +178,13 @@ export class Documents {
           filename.replace(/\.esdm\.yaml$/, '.egn'),
           true,
         );
-        this.changes.origin = { filename, trace, source };
+        this.changes.origin = {
+          filename,
+          trace,
+          text,
+          view: action,
+          baseline: this.editor.snapshot().domainStory,
+        };
         this.changes.makeDirty();
         return (
           'Imported ' +

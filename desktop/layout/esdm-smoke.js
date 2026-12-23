@@ -7,10 +7,17 @@ function esdmSmoke(bytes) {
     setTimeout(async () => {
       let result = "passed";
       try {
-        let location;
+        let location, exported;
         const invoke = (cmd, args) => {
           if (cmd === "open_esdm")
             return ["supplier-led-project-initiative.esdm.yaml", text];
+          if (cmd === "export_esdm") {
+            exported = args.contents;
+            return window.__TAURI__.core.invoke(cmd, {
+              ...args,
+              name: crypto.randomUUID() + ".esdm.yaml",
+            });
+          }
           if (cmd === "show_source") {
             location = args.message;
             return;
@@ -48,6 +55,8 @@ function esdmSmoke(bytes) {
           const x = shape.x,
             y = shape.y;
           await documents.run("pin", invoke);
+          await documents.run("exportEsdm", invoke);
+          check(exported === text, "layout-only export");
           await documents.run("saveLayout", invoke);
           await documents.run("save", invoke);
           check(
@@ -62,6 +71,35 @@ function esdmSmoke(bytes) {
               restored.y === y &&
               document.querySelector("#canvas .desktop-pin"),
             "restored manual layout",
+          );
+          const registry = window.egon.get("elementRegistry");
+          const actor = objects.find((o) => o.name === "it-seller");
+          const edge = objects.find((o) => o.source && o.id.endsWith("_0_0"));
+          window.egon
+            .get("modeling")
+            .updateLabel(registry.get(actor.id), "sales-agent");
+          window.egon.get("commandStack").execute("element.updateLabel", {
+            element: registry.get(edge.id),
+            newLabel: "esittelee ehdotuksen",
+            newNumber: edge.number,
+          });
+          await documents.run("exportEsdm", invoke);
+          check(
+            exported.includes("sales-agent") &&
+              exported.includes("esittelee ehdotuksen") &&
+              editor.dirty(),
+            "edited YAML copy",
+          );
+          await documents.run(view, (cmd) =>
+            cmd === "confirm_changes"
+              ? "discard"
+              : ["edited.esdm.yaml", exported],
+          );
+          const edited = snapshot();
+          check(
+            edited.some((o) => o.name === "sales-agent") &&
+              edited.some((o) => o.name === "esittelee ehdotuksen"),
+            "reimport edited YAML",
           );
         }
         const before = JSON.stringify(editor.snapshot());

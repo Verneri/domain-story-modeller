@@ -10,7 +10,8 @@
 - [x] Generate [two editable EGN copies](layout/README.md#editable-egn-copies) for the pinned story and verify native save and reopen after moving a node.
 - [x] [Import a single ESDM Domain Storytelling v1 story](README.md#import-an-esdm-story) into either view, trace selected elements to YAML and restore manual positions.
 - [ ] Support multi-document YAML and visual representation of ESDM groups and annotations.
-- [ ] Export validated .esdm.yaml and test semantic round trips. Flag unsupported classifications and ambiguous names.
+- [x] [Export a new YAML copy](README.md#export-an-edited-esdm-copy) after actor and activity label edits. Check source structure and reject ambiguous or unsupported changes.
+- [ ] Integrate ESDM validation and support structural model edits and cross-revision identity.
 - [x] Test [separate layout files and pinned nodes](README.md#layout-menu-on-the-experiment-branch) in the Tauri experiment. Place new nodes around saved positions on load.
 - [ ] Evaluate layout file identity across views and revisions, including partially matching IDs.
 - [ ] Agree on a shared story graph and conversion fixtures with ESDM-LinkML. See [the proposed engine and client design](SHARED-MODEL.md).
