@@ -61,6 +61,7 @@ end
 
 local api = vim.api
 local input = require('dst.input')
+local review = require('dst.review')
 local diagnostics = api.nvim_create_namespace('dst.preview')
 local active, sending, pending
 
@@ -73,6 +74,7 @@ function M.stop()
   local s = active
   active, pending = nil, nil
   if not s then return end
+  review.close(s)
   if s.group then api.nvim_del_augroup_by_id(s.group) end
   cancel_timer(s)
   if s.poll then s.poll:close() end
@@ -92,7 +94,7 @@ end
 -- group, whereas a single arrow selected in Egon is a navigation request.
 local function sync(s)
   local function ready()
-    return active == s and s.started and not sending and not s.timer
+    return active == s and s.started and not s.review and not sending and not s.timer
       and api.nvim_get_current_buf() == s.buf and api.nvim_get_mode().mode == 'n'
   end
   if s.polling or not ready() then return end
@@ -134,8 +136,8 @@ local function sync(s)
   end)
 end
 
-local function refresh(s)
-  if active ~= s then return end
+local function refresh(s, approved)
+  if active ~= s or s.review then return end
   -- Every successful open rotates the document handle, even if the buffer
   -- changed in flight. Wait for that handle before sending the latest edit.
   if sending then pending = s return end
@@ -166,7 +168,10 @@ local function refresh(s)
   local function send(document, source_map)
     if not current() then return end
     sending = true
-    M.request('story.open', {text = document, incremental = s.live and s.started or false, view = s.view, version = version, document = state and state.document}, function(result, err)
+    M.request('story.open', {
+      text = document, view = s.view, version = version, document = state and state.document,
+      incremental = approved ~= nil or (s.live and s.started) or false, review = approved,
+    }, function(result, err)
       sending = false
       if api.nvim_buf_is_loaded(buf) then
         if not err then
@@ -179,7 +184,10 @@ local function refresh(s)
             s.started, s.index, s.arrow = true, nil, nil
           end
         elseif active == s then
-          if err.code == -32000 then
+          if approved then
+            M.stop()
+            notify({message = 'YAML updated in memory. Editor refresh stopped. ' .. err.message})
+          elseif err.code == -32000 then
             if current() then invalid(err.message) end
           else
             if err.code == -32004 then vim.b[buf].dst_story = nil end
@@ -242,6 +250,21 @@ function M.open(view, live)
   end
   refresh(s)
 end
+
+function M.review()
+  if sending then return notify({message = 'Wait for the current import to finish.'}) end
+  local s = active
+  review.start(s, M.request, function(id, reload)
+    if active == s then
+      if reload == false then return M.stop() end
+      cancel_timer(s)
+      refresh(s, id)
+    end
+  end)
+end
+
+function M.apply() review.apply(active) end
+function M.reject() review.close(active) end
 
 function M.command(method, number)
   local buf = vim.api.nvim_get_current_buf()

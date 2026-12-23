@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { ModelerService } from 'src/app/tools/modeler/services/modeler.service';
+import { exportEsdm } from './layout/editor-layout.js';
 import { EditorAdapter } from './editor';
 import { DesktopChanges, Documents } from './documents';
 
@@ -30,6 +31,7 @@ export class EditorRpc {
     snapshot: string;
     version: number;
     semantic: string;
+    review?: { id: string; snapshot: string; text: string; refresh: boolean };
   };
 
   private withoutGeometry() {
@@ -81,6 +83,8 @@ export class EditorRpc {
       ![
         'story.open',
         'story.inspect',
+        'story.review',
+        'story.checkReview',
         'story.layout',
         'story.select',
         'story.replay',
@@ -112,12 +116,26 @@ export class EditorRpc {
         !!refresh &&
         params.incremental === true &&
         view === this.changes.origin?.view;
+      const review = active?.review;
+      const reviewed =
+        incremental &&
+        review?.refresh &&
+        params.review === review.id &&
+        text === review.text &&
+        !this.changes.file() &&
+        review.snapshot === JSON.stringify(this.editor.snapshot());
+      if (params.review != null && !reviewed)
+        throw new RpcError(
+          -32005,
+          'Diagram changed after review. Keep both versions and review again.',
+        );
       if (!incremental && this.changes.layout.pins.size)
         throw new RpcError(
           -32005,
           'Save your layout and unpin the current nodes before replacing the diagram',
         );
       if (
+        !reviewed &&
         this.editor.dirty() &&
         !(
           refresh &&
@@ -149,6 +167,57 @@ export class EditorRpc {
     }
     if (!active || params.document !== active.id)
       throw new RpcError(-32004, 'Open the current buffer first');
+    if (method === 'story.review') {
+      const origin = this.changes.origin;
+      if (!origin || params.text !== origin.text)
+        throw new RpcError(-32004, 'YAML differs from the original preview.');
+      const current = this.editor.snapshot();
+      const snapshot = JSON.stringify(current);
+      const exported = await exportEsdm(origin, current.domainStory);
+      if (
+        origin !== this.changes.origin ||
+        snapshot !== JSON.stringify(this.editor.snapshot()) ||
+        this.documents.isBusy ||
+        model.get('directEditing').isActive()
+      )
+        throw new RpcError(-32005, 'Diagram changed during review.');
+      // Preserve the source buffer's final newline setting.
+      const text = origin.text.endsWith('\n')
+        ? exported
+        : exported.replace(/\n$/, '');
+      const id = crypto.randomUUID();
+      // Reimport would discard custom visual changes or detach a saved EGN.
+      // In those cases the client can apply the YAML and leave Egon alone.
+      const original: typeof current = JSON.parse(active.snapshot);
+      const old = new Map(
+        original.domainStory.businessObjects.map((o) => [o.id, o]),
+      );
+      const refresh =
+        !this.changes.file() &&
+        JSON.stringify(original.iconSet) === JSON.stringify(current.iconSet) &&
+        current.domainStory.businessObjects.every((o) => {
+          const before = old.get(o.id);
+          return (
+            before &&
+            before.type === o.type &&
+            before.pickedColor === o.pickedColor &&
+            before.width === o.width &&
+            before.height === o.height
+          );
+        });
+      active.review = { id, snapshot, text, refresh };
+      return { document: active.id, review: id, text, refresh };
+    }
+    if (method === 'story.checkReview') {
+      const review = active.review;
+      if (
+        !review ||
+        params.review !== review.id ||
+        review.snapshot !== JSON.stringify(this.editor.snapshot())
+      )
+        throw new RpcError(-32005, 'Diagram changed. Run :DstReview again.');
+      return { document: active.id, review: review.id };
+    }
     if (method === 'story.inspect') {
       const objects = this.editor.snapshot().domainStory.businessObjects;
       const origin = this.changes.origin;

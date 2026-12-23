@@ -14,13 +14,30 @@ Open a single Domain Storytelling v1 YAML document, a DST buffer or a supported 
 | `:DstOpenEgon shared` | Merge work objects by name for display |
 | `:DstPreview [shared\|occurrences]` | Start live updates for this buffer or the DST block at the cursor |
 | `:DstPreviewStop` | Stop live updates and clear preview diagnostics |
+| `:DstReview` | Compare semantic diagram edits with an open ESDM YAML buffer |
+| `:DstApply` | Apply the reviewed changes in one undoable buffer edit |
+| `:DstReject` | Close the review without changing the source or drawing |
 | `:DstSelect 3` | Highlight the third sentence in source order and move to its source line |
 | `:DstReplay` | Step through sequence order and wrap after the last sentence |
 | `:DstReplay 2` | Go to the second step in sequence order |
 | `:DstLayout` | Apply the editor's undoable layout with pins respected |
 | `:DstFit` | Fit the diagram in the viewport |
 
-With `:DstOpenEgon`, refresh manually after changing the buffer. Selection and replay use the original source snapshot. Source positions refer to the first line of the sentence mapping. A changed editor drawing must be saved before replacing it. Manual opens calculate a new layout. Save any layout you want to keep and release pins before reopening. No editor edits are sent back to the buffer. To use the YAML export, choose **File → Export ESDM YAML Copy…**.
+With `:DstOpenEgon`, refresh manually after changing the buffer. Selection and replay use the original source snapshot. Source positions refer to the first line of the sentence mapping. A changed editor drawing must be saved before replacing it. Manual opens calculate a new layout. Save any layout you want to keep and release pins before reopening. For a separate YAML file, choose **File → Export ESDM YAML Copy…**.
+
+## Review diagram edits in Neovim
+
+1. Open a standalone ESDM YAML buffer and run `:DstPreview` or `:DstOpenEgon`. The [library reservation example](examples/kirjastovaraus.esdm.yaml) works for this exercise.
+2. In Egon, rename `kirjastonhoitaja` to `virkailija` and finish editing the label.
+3. In the source buffer run `:DstReview`. Inspect the read-only diff, including formatting changes. The plugin pauses automatic refresh during review.
+4. In the diff window run `:DstApply`, or press `q` or run `:DstReject` to keep both versions untouched. Rejection leaves diagram edits in Egon.
+5. The accepted edit is local to the buffer. Use `u` to undo or `:write` to save. The plugin never writes to the source file.
+
+Review uses the [existing ESDM exporter](README.md#export-an-edited-esdm-copy). DST syntax and embedded Markdown or Org blocks are preview-only. Selection, moves and layout alone do not generate YAML changes.
+
+The editor checks the exact original YAML and the active preview handle. Neovim checks the buffer version and contents again before applying. A changed diagram, a replaced handle or another review invalidates approval. There is no automatic conflict merge. If both sides changed, keep the buffer and use **File → Export ESDM YAML Copy…** for a separate comparison.
+
+After acceptance the plugin normally refreshes the preview using the reviewed YAML. Node renames may change layout identities. Save important layouts separately. If a custom color, icon change, new element or attached EGN prevents safe reimport, the diff warns that the editor will stay unchanged and preview stops after applying. A failure during refresh leaves the reviewed YAML in memory. The two processes do not commit atomically.
 
 ## Live preview
 
@@ -55,7 +72,9 @@ Send one UTF-8 JSON-RPC 2.0 request terminated by a newline per connection. Read
 | Method | Additional parameters | Result |
 | --- | --- | --- |
 | editor.status | none | title, dirty flag, remote document and version, selectedIndex for a single source arrow or null |
-| story.open | text, nonnegative integer version, optional view (occurrences or shared), previous document for refresh, optional incremental boolean | new opaque document handle, version, title, sentence count and source lines |
+| story.open | text, nonnegative integer version, optional view (occurrences or shared), previous document for refresh, optional incremental boolean and review ID | new opaque document handle, version, title, sentence count and source lines |
+| story.review | document, original text | proposed YAML text, review ID and refresh flag |
+| story.checkReview | document, review | verify the diagram still matches the proposal |
 | story.inspect | document | status, view, sentence positions, pins and diagram elements with source references |
 | story.select | document, index | source index, sequence number, line, highlighted IDs |
 | story.replay | document, index | same result in sequence order with ties in source order |
@@ -83,3 +102,5 @@ The optional test expects four sentences, selects sentence 45 at line 10, verifi
 The same fixture exercises live Markdown and Org previews, prose edits, source offsets, parser error recovery, stopping before a pending refresh and invalid delimiters.
 
 The [hidden WebView test](nvim/editor-smoke.js) moves and pins a node, selects an arrow and verifies the pin and coordinates after adding a sentence. Neovim checks both cursor jumps.
+
+The Neovim test also edits an actor and arrow through diagram-js, checks rejection, a custom color, changes on either side during review, and a single undo after applying. Review operations are available only over the local RPC protocol. MCP tools cannot approve a Neovim buffer change.

@@ -1,5 +1,45 @@
 // Exercise the diagram-js side of live preview in the hidden RPC test window.
 window.runEditorSmokeTest = (editor, documents) => {
+  // Drive real diagram commands. Selecting sentence 2 during review
+  // simulates a concurrent change after Neovim has rendered its diff.
+  let renamed = false;
+  let colored, previousColor;
+  const edits = setInterval(() => {
+    if (editor.title() !== "review-test") return;
+    const model = window.egon;
+    const objects = editor.snapshot().domainStory.businessObjects;
+    const registry = model.get("elementRegistry");
+    if (!renamed) {
+      const actor = objects.find((o) => o.name === "clerk");
+      model.get("modeling").updateLabel(registry.get(actor.id), "librarian");
+      renamed = true;
+    } else if (
+      !colored &&
+      model
+        .get("selection")
+        .get()
+        .some((e) => e.id.endsWith("_2_0"))
+    ) {
+      const actor = objects.find((o) => o.name === "librarian");
+      colored = registry.get(actor.id).businessObject;
+      previousColor = colored.pickedColor;
+      colored.pickedColor = "#123456";
+    } else if (
+      model
+        .get("selection")
+        .get()
+        .some((e) => e.id.endsWith("_1_0"))
+    ) {
+      clearInterval(edits);
+      if (colored) colored.pickedColor = previousColor;
+      const edge = objects.find((o) => o.id.endsWith("_1_0"));
+      model.get("commandStack").execute("element.updateLabel", {
+        element: registry.get(edge.id),
+        newLabel: "checks",
+        newNumber: edge.number,
+      });
+    }
+  }, 100);
   let moved;
   const timer = setInterval(async () => {
     if (editor.title() !== "sync-test") return;

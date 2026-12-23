@@ -57,6 +57,78 @@ assert(vim.b.dst_story.sentences == 3)
 doc = vim.b.dst_story.document
 vim.cmd('DstPreviewStop')
 print('Two-way navigation and pinned incremental layout passed')
+-- A diagram-js rename is exported to an unsaved YAML buffer. A second
+-- editor command changes the label while the diff is still open.
+do
+  local api = vim.api
+  local buf = api.nvim_get_current_buf()
+  local function source() return table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), '\n') end
+  local function reviewing() return api.nvim_get_current_buf() ~= buf and vim.bo.filetype == 'diff' end
+  local function open_review()
+    vim.cmd('DstReview')
+    assert(vim.wait(4000, reviewing), 'expected a diff split')
+    assert(not vim.bo.modifiable and vim.bo.buftype == 'nofile')
+    assert(table.concat(api.nvim_buf_get_lines(0, 0, -1, false), '\n'):find('librarian'))
+  end
+  local function wait_for_name(name)
+    assert(vim.wait(5000, function()
+      for _, o in ipairs(request('story.inspect', {document=doc}).elements) do
+        if o.name == name then return true end
+      end
+      return false
+    end, 100), 'missing editor edit ' .. name)
+  end
+  api.nvim_buf_set_lines(buf, 3, 4, false, {'name: review-test'})
+  api.nvim_win_set_cursor(0, {1, 0})
+  local original = source()
+  vim.cmd('DstPreview')
+  assert(vim.wait(10000, function() return vim.b.dst_story.document ~= doc end))
+  doc = vim.b.dst_story.document
+  wait_for_name('librarian')
+  request('story.review', {document=doc,text='wrong source'}, -32004)
+  open_review()
+  vim.cmd('DstReject')
+  assert(source() == original and api.nvim_get_current_buf() == buf)
+  local notify = vim.notify
+  local conflict
+  vim.notify = function(msg, level)
+    if level == vim.log.levels.ERROR then conflict = msg else notify(msg,level) end
+  end
+  request('story.select', {document=doc,index=2})
+  assert(vim.wait(4000, function()
+    return request('story.review',{document=doc,text=original .. '\n'}).refresh == false
+  end, 150), 'custom color should prevent reimport')
+  open_review()
+  request('story.select', {document=doc,index=1})
+  wait_for_name('checks')
+  vim.cmd('DstApply')
+  assert(vim.wait(4000, function() return conflict ~= nil end), 'missing diagram conflict')
+  assert(conflict:find('Diagram changed') and source() == original, conflict)
+  conflict = nil
+  open_review()
+  api.nvim_buf_set_lines(buf, 0, 0, false, {'# unsaved'})
+  vim.cmd('DstApply')
+  assert(conflict and conflict:find('Source changed') and source() == '# unsaved\n' .. original)
+  vim.notify = notify
+  api.nvim_buf_set_lines(buf, 0, 1, false, {})
+  api.nvim_exec_autocmds('TextChanged',{buffer=buf})
+  assert(vim.wait(2000, function() return vim.b.dst_story.version == api.nvim_buf_get_changedtick(buf) end))
+  vim.cmd('let &l:undolevels = &l:undolevels')
+  open_review()
+  vim.cmd('DstApply')
+  assert(vim.wait(10000, function() return not reviewing() and vim.b.dst_story.document ~= doc end), 'accepted refresh')
+  doc = vim.b.dst_story.document
+  local _, count = source():gsub('librarian', '')
+  assert(count == 3 and not source():find('clerk') and source():find('checks') and vim.bo.modified)
+  local unchanged = request('story.review', {document=doc,text=source() .. '\n'})
+  assert(unchanged.text == source() .. '\n')
+  request('story.open', {document=doc,version=vim.b.dst_story.version,incremental=true,
+    review=unchanged.review,text=source() .. '\n# not reviewed'}, -32005)
+  vim.cmd('DstPreviewStop')
+  vim.cmd('undo')
+  assert(source() == original, 'single undo')
+  print('YAML review, reject, diagram and source conflicts, apply and single undo passed')
+end
 if vim.env.DSM_DST_PREVIEW and vim.env.DSM_DST_FIXTURE then
   vim.g.dst_preview_cli = vim.env.DSM_DST_PREVIEW
   vim.bo.filetype = 'dst'
@@ -72,6 +144,9 @@ if vim.env.DSM_DST_PREVIEW and vim.env.DSM_DST_FIXTURE then
   local original = vim.notify
   local failed = false
   vim.notify = function(_, level) if level == vim.log.levels.ERROR then failed = true end end
+  vim.cmd('DstReview')
+  assert(failed and vim.bo.filetype == 'dst', 'DST source cannot be rewritten as YAML')
+  failed = false
   vim.api.nvim_buf_set_lines(0, 0, -1, false, {'invalid'})
   vim.cmd('DstOpenEgon')
   assert(vim.wait(4000, function() return failed end), 'invalid DST rejected')

@@ -21,3 +21,6 @@ command('DstReplay', function(opts)
   if opts.args ~= '' then n = assert(tonumber(opts.args), 'Expected a replay step') end
   require('dst').command('story.replay', n)
 end, {nargs = '?'})
+command('DstReview', function() require('dst').review() end, {})
+command('DstApply', function() require('dst').apply() end, {})
+command('DstReject', function() require('dst').reject() end, {})

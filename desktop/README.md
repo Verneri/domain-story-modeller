@@ -17,7 +17,7 @@ The toolbar retains the web import and export tools. Imports from the toolbar, f
 
 The macOS app includes a [local MCP server](MCP.md) for inspecting and controlling a preview from an agent.
 
-Choose **File → Start Local JSON-RPC** and run `:DstPreview` in Neovim for live updates or `:DstOpenEgon` for one import. Use Domain Storytelling YAML directly. With dst-preview installed, standalone DST and Markdown or Org dst blocks also work. See [setup, commands and protocol](RPC.md). The listener is optional and disabled by default.
+Choose **File → Start Local JSON-RPC** and run `:DstPreview` in Neovim for live updates or `:DstOpenEgon` for one import. Use Domain Storytelling YAML directly. With dst-preview installed, standalone DST and Markdown or Org dst blocks also work. To bring diagram edits into a standalone YAML buffer, run [`:DstReview` and `:DstApply`](RPC.md#review-diagram-edits-in-neovim). See [setup, commands and protocol](RPC.md). The listener is optional and disabled by default.
 
 ## Import an ESDM story
 
