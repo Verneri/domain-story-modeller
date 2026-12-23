@@ -5,7 +5,7 @@
 - Integrate upstream on sync/* branches based on tauri. Merge main there, verify the result and fast-forward tauri to the tested commit.
 - Keep desktop code, dependencies and documentation in desktop/. Record necessary edits to upstream files in desktop/UPSTREAM.md.
 - Use local verification. Run npm --prefix desktop run verify on macOS and smoke-test affected workflows before merging. Document any checks that could not run. Do not rely on GitHub Actions.
-- For each macOS release, build the optimized .app with `npm --prefix desktop run release:mac` and provide its local path. Use `-- --no-reveal` for unattended builds.
+- For each macOS release, build the optimized .app with `npm --prefix desktop run release:mac` and verify the installed copy in `/Applications/Domain Story Modeller.app`. Provide its local path. Leave any running editor session open. Use `-- --no-reveal` for unattended builds.
 - Update desktop/ROADMAP.md when a milestone changes. Keep commits focused and reversible.
 
 ## ESDM-LinkML coordination

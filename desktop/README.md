@@ -53,7 +53,7 @@ After setup, run the following from the repository root.
 npm --prefix desktop run release:mac
 ```
 
-This builds the optimized app for the Mac running the command, checks the executable, icon and signature, then selects **Domain Story Modeller.app** in Finder. Drag it to Applications if desired. The build output is `desktop/src-tauri/target/release/bundle/macos/Domain Story Modeller.app`. A later build replaces that output. Pass `-- --no-reveal` to skip Finder. The macOS configuration defaults to an app bundle. The script uses an ad hoc signature for unsigned local builds. External distribution requires separate signing and notarization.
+This builds the optimized app for the Mac running the command, checks the executable, icon and signature, then installs **/Applications/Domain Story Modeller.app** and selects it in Finder. The installer verifies the staged copy and swaps it with the previous app on the same volume. It checks the bundle ID and refuses symbolic links. The previous version goes to Trash when available. Any open session continues until you quit and reopen the app. You need write access to /Applications. The build output is `desktop/src-tauri/target/release/bundle/macos/Domain Story Modeller.app`. A later build replaces that output. Pass `-- --no-reveal` to skip Finder while still installing the app. The macOS configuration defaults to an app bundle. The script uses an ad hoc signature for unsigned local builds. External distribution requires separate signing and notarization.
 
 To regenerate the macOS icon and desktop PNGs from [the SVG source](src-tauri/icons/story.svg), run these commands from desktop/src-tauri.
 

@@ -21,7 +21,9 @@ if ! codesign -d "$app" 2>/dev/null; then
   codesign --sign - "$app"
 fi
 codesign --verify --deep --strict "$app"
-printf '\n%s\n' "$app"
+swift install-mac.swift "$app" /Applications
+installed="/Applications/${app##*/}"
+printf '\nBuilt %s\nInstalled %s\n' "$app" "$installed"
 if [[ ${1:-} != --no-reveal ]]; then
-  open -R "$app"
+  open -R "$installed"
 fi
