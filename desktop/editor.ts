@@ -35,8 +35,13 @@ export class EditorAdapter {
     return JSON.parse(JSON.stringify(document));
   }
 
-  openEgn(text: string, filename: string): void {
-    if (this.dirty()) throw new Error('Unsaved changes');
+  finishEditing(): void {
+    const editing = this.modeler.getModeler().get('directEditing');
+    if (editing.isActive()) editing.complete();
+  }
+
+  openEgn(text: string, filename: string, discardConfirmed = false): void {
+    if (this.dirty() && !discardConfirmed) throw new Error('Unsaved changes');
     const data = JSON.parse(text);
     if (
       !Array.isArray(data?.domainStory?.businessObjects) ||

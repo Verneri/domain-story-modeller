@@ -1,0 +1,218 @@
+use rfd::{AsyncFileDialog, AsyncMessageDialog, MessageButtons, MessageDialogResult};
+use serde::Serialize;
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+use tauri::{State, WebviewWindow};
+use tempfile::NamedTempFile;
+
+#[derive(Default)]
+pub struct Documents {
+    #[cfg(debug_assertions)]
+    pub smoke_dir: Option<tempfile::TempDir>,
+    next: u64,
+    files: Vec<File>,
+}
+
+struct File {
+    id: u64,
+    path: PathBuf,
+    contents: String,
+}
+
+#[derive(Serialize)]
+pub struct Handle {
+    id: u64,
+    name: String,
+}
+
+fn check_path(path: &Path) -> Result<(), String> {
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("egn"))
+    {
+        return Err("Choose a filename ending in .egn".into());
+    }
+    if path.is_symlink() {
+        return Err("Select the original file instead of a symbolic link.".into());
+    }
+    Ok(())
+}
+
+impl Documents {
+    // Keep the previous handle usable until Angular has accepted the candidate.
+    fn remember(&mut self, path: PathBuf, contents: String, previous: Option<u64>) -> Handle {
+        self.files.retain(|file| Some(file.id) == previous);
+        self.next += 1;
+        let id = self.next;
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        self.files.push(File { id, path, contents });
+        Handle { id, name }
+    }
+
+    fn save(
+        &mut self,
+        id: Option<u64>,
+        selected: Option<PathBuf>,
+        contents: String,
+    ) -> Result<Handle, String> {
+        let path = match (id, selected) {
+            (Some(id), None) => {
+                let current = self
+                    .files
+                    .iter()
+                    .find(|f| f.id == id)
+                    .ok_or("File is no longer active. Use Save As.")?;
+                if fs::read_to_string(&current.path).ok().as_ref() != Some(&current.contents) {
+                    return Err("The file changed on disk or is unavailable. Use Save As to keep your edits.".into());
+                }
+                current.path.clone()
+            }
+            (None, Some(path)) => path,
+            _ => return Err("Invalid save destination".into()),
+        };
+        check_path(&path)?;
+        replace(&path, &contents).map_err(|e| format!("Could not save document: {e}"))?;
+        Ok(self.remember(path, contents, None))
+    }
+}
+
+fn replace(path: &Path, contents: &str) -> std::io::Result<()> {
+    let mut temp = NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
+    if let Ok(metadata) = path.metadata() {
+        temp.as_file().set_permissions(metadata.permissions())?;
+    }
+    temp.write_all(contents.as_bytes())?;
+    temp.as_file().sync_all()?;
+    temp.persist(path)?;
+    Ok(())
+}
+
+async fn choose(_files: &Mutex<Documents>, name: Option<String>) -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(dir) = &_files.lock().unwrap().smoke_dir {
+        return Some(dir.path().join("test.egn"));
+    }
+    let dialog = AsyncFileDialog::new().add_filter("Domain story", &["egn"]);
+    let file = match name {
+        Some(name) => dialog.set_file_name(name).save_file().await,
+        None => dialog.pick_file().await,
+    };
+    file.map(|f| f.path().to_owned())
+}
+
+#[tauri::command]
+pub async fn open_document(
+    files: State<'_, Mutex<Documents>>,
+    previous: Option<u64>,
+) -> Result<Option<(Handle, String)>, String> {
+    let Some(file) = choose(&files, None).await else {
+        return Ok(None);
+    };
+    let path = file.as_path();
+    check_path(path)?;
+    let contents = fs::read_to_string(path).map_err(|e| format!("Could not open document: {e}"))?;
+    let handle = files
+        .lock()
+        .unwrap()
+        .remember(path.to_owned(), contents.clone(), previous);
+    Ok(Some((handle, contents)))
+}
+
+#[tauri::command]
+pub async fn save_document(
+    files: State<'_, Mutex<Documents>>,
+    id: Option<u64>,
+    contents: String,
+    name: String,
+) -> Result<Option<Handle>, String> {
+    let selected = if id.is_none() {
+        let name = name.replace(['/', '\\', ':', '\0'], "-");
+        let Some(file) = choose(&files, Some(name)).await else {
+            return Ok(None);
+        };
+        Some(file)
+    } else {
+        None
+    };
+    files.lock().unwrap().save(id, selected, contents).map(Some)
+}
+
+#[tauri::command]
+pub async fn confirm_changes(
+    window: WebviewWindow,
+    _files: State<'_, Mutex<Documents>>,
+) -> Result<&'static str, String> {
+    #[cfg(debug_assertions)]
+    if _files.lock().unwrap().smoke_dir.is_some() {
+        window
+            .eval("window.smokeClosePrompt = true")
+            .map_err(|e| e.to_string())?;
+        return Ok("cancel");
+    }
+    let result = AsyncMessageDialog::new()
+        .set_parent(&window)
+        .set_title("Save changes to this story?")
+        .set_description("Unsaved changes will be lost if you continue without saving.")
+        .set_buttons(MessageButtons::YesNoCancelCustom(
+            "Save".into(),
+            "Discard".into(),
+            "Cancel".into(),
+        ))
+        .show()
+        .await;
+    Ok(match result {
+        MessageDialogResult::Custom(s) if s == "Save" => "save",
+        MessageDialogResult::Custom(s) if s == "Discard" => "discard",
+        _ => "cancel",
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn save_as_then_save_checks_for_external_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Ääni.egn");
+        let mut files = Documents::default();
+        let first = files
+            .save(None, Some(path.clone()), "first".into())
+            .unwrap();
+        let second = files.save(Some(first.id), None, "toinen".into()).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "toinen");
+        assert!(files.save(Some(first.id), None, "stale".into()).is_err());
+        fs::write(&path, "external").unwrap();
+        assert!(files.save(Some(second.id), None, "oops".into()).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "external");
+    }
+
+    #[test]
+    fn failed_save_as_and_rejected_open_preserve_current_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("original.egn");
+        let mut files = Documents::default();
+        let current = files
+            .save(None, Some(path.clone()), "first".into())
+            .unwrap();
+        files.remember(
+            dir.path().join("invalid.egn"),
+            "bad".into(),
+            Some(current.id),
+        );
+        for name in ["missing/new.egn", "wrong.txt"] {
+            assert!(files
+                .save(None, Some(dir.path().join(name)), "other".into())
+                .is_err());
+        }
+        files.save(Some(current.id), None, "saved".into()).unwrap();
+        assert_eq!(fs::read_to_string(path).unwrap(), "saved");
+    }
+}

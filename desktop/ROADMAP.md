@@ -2,9 +2,9 @@
 
 - [x] Isolated Tauri shell and local verification commands.
 - [x] Exercise a synthetic EGN file drop, rendering, snapshot reimport, dirty state and autosave recovery in a private WebView.
-- [ ] Check Finder drag and drop, browser downloads, external links and native close/quit behavior with unsaved edits.
+- [ ] Check Finder drag and drop, browser downloads, external links and all three choices in the macOS confirmation sheet.
 - [x] Add an internal adapter for EGN snapshots and import, title edits, fit-to-screen, undo and redo.
-- [ ] Add native Open, Save and Save As for .egn files. Mark documents clean only after successful writes.
+- [x] Add native Open, Save and Save As for .egn files. Mark documents clean only after successful writes.
 - [ ] Import ESDM Domain Storytelling v1 YAML with automatic layout and manual repositioning. Test with existing stories.
 - [ ] Export validated .esdm.yaml and test semantic round trips. Flag unsupported classifications and ambiguous names.
 - [ ] Evaluate optional layout files and incremental layout that retains manually placed objects.
