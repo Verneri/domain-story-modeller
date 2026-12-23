@@ -1,0 +1,8 @@
+{
+  "dependencies": {
+    "elkjs": "0.12.2"
+  },
+  "scripts": {
+    "test": "node --test layout.test.mjs"
+  }
+}
