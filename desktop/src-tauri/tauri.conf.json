@@ -10,6 +10,7 @@
     "beforeBuildCommand": "npm --prefix .. run build -- --configuration production,desktop"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
         "title": "Domain Story Modeller",

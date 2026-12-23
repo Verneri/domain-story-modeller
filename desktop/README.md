@@ -1,6 +1,17 @@
 # Domain Story Modeller for macOS
 
-This Tauri 2 shell packages the existing Angular app. The root web workflow is unchanged. The shell currently uses the web editor's own import, export and storage behavior. It has no native filesystem commands or control server.
+This Tauri 2 shell packages the existing Angular app. The root web workflow is unchanged. The File menu works with current-format `.egn` documents.
+
+| Command | Shortcut | Behavior |
+| --- | --- | --- |
+| Open | ⌘O | Choose an EGN file and associate it with the editor |
+| Save | ⌘S | Save to the current file, or choose a destination the first time |
+| Save As | ⇧⌘S | Save a copy and switch to that file |
+| Close or Quit | ⌘W or ⌘Q | Offer Save, Discard and Cancel for pending changes |
+
+The window title shows the associated filename and a bullet for pending edits. An ordinary Save stops if the current file changed on disk. Use Save As to keep your version separately. Choose a filename ending in .egn and select the original file if using symbolic links.
+
+The toolbar retains the web import and export tools. Imports from the toolbar, file drops and recovered drafts have no associated path, so their first Save asks for a destination. Autosaved drafts remain in WebView storage. Discarding edits does not erase existing recovery drafts.
 
 ## Setup
 
@@ -28,7 +39,7 @@ Run these commands from desktop/.
 
 The first run downloads Rust dependencies. Karma uses port 9876. No GitHub Actions runner or Docker daemon is required.
 
-The debug smoke test runs the embedded app in a hidden private WebView with a 30-second timeout. It drops a synthetic File containing the upstream EGN fixture, checks diagram rendering, snapshots and reimport, exercises rename and undo/redo, and reloads the autosaved draft. It checks the browser beforeunload handler separately from native window closing. The Rust test runner is excluded from release builds.
+The debug smoke test runs the embedded app in a hidden private WebView with a 30-second timeout. It drops a synthetic File containing the upstream EGN fixture, checks diagram rendering, snapshots and reimport, exercises rename and undo/redo, and reloads the autosaved draft. It exercises native Open, Save and Save As using a temporary directory instead of interactive pickers. It also checks failed and cancelled writes, the browser beforeunload handler and a native close request with a simulated Cancel response. Manually check the actual dialogs, window close and Quit when changing the native menu. The Rust test runner is excluded from release builds.
 
 After verification, stop any development server and launch the bundle from desktop/.
 

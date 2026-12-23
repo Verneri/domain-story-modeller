@@ -1,16 +1,105 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use tauri::WebviewWindowBuilder;
-
+mod documents;
 #[cfg(debug_assertions)]
 mod smoke;
 
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
+    AppHandle, Emitter, Manager, RunEvent, WebviewWindowBuilder, WindowEvent,
+};
+
+#[tauri::command]
+fn documents_ready(app: AppHandle) {
+    app.state::<AtomicBool>().store(true, Ordering::Release);
+}
+
+#[tauri::command]
+fn finish_close(app: AppHandle) {
+    app.exit(0);
+}
+
+fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::default(app)?;
+    let items = menu.items()?;
+    // Keep platform Edit, Window and Services menus and their native actions.
+    let file = items
+        .iter()
+        .filter_map(|i| i.as_submenu())
+        .find(|m| m.text().as_deref().ok() == Some("File"));
+    let file = match file {
+        Some(file) => file.clone(),
+        None => {
+            let file = Submenu::new(app, "File", true)?;
+            menu.prepend(&file)?;
+            file
+        }
+    };
+    file.prepend_items(&[
+        &MenuItem::with_id(app, "open", "Open…", true, Some("CmdOrCtrl+O"))?,
+        &MenuItem::with_id(app, "save", "Save", true, Some("CmdOrCtrl+S"))?,
+        &MenuItem::with_id(app, "saveAs", "Save As…", true, Some("CmdOrCtrl+Shift+S"))?,
+        &PredefinedMenuItem::separator(app)?,
+    ])?;
+    #[cfg(target_os = "macos")]
+    {
+        // The default Cocoa Quit action terminates without a window close event.
+        let application = items[0].as_submenu_unchecked();
+        application.remove_at(application.items()?.len() - 1)?;
+        application.append(&MenuItem::with_id(
+            app,
+            "close",
+            "Quit Domain Story Modeller",
+            true,
+            Some("Cmd+Q"),
+        )?)?;
+    }
+    Ok(menu)
+}
+
+fn route_close(app: &AppHandle) -> bool {
+    app.state::<AtomicBool>().load(Ordering::Acquire)
+        && app.emit("document-action", "close").is_ok()
+}
+
 fn main() {
     tauri::Builder::default()
+        .manage(Mutex::new(documents::Documents::default()))
+        .manage(AtomicBool::new(false))
+        .invoke_handler(tauri::generate_handler![
+            documents::open_document,
+            documents::save_document,
+            documents::confirm_changes,
+            documents_ready,
+            finish_close
+        ])
+        .menu(menu)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "close" if !route_close(app) => app.exit(0),
+            action @ ("open" | "save" | "saveAs") => {
+                let _ = app.emit("document-action", action);
+            }
+            _ => {}
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if route_close(window.app_handle()) {
+                    api.prevent_close();
+                }
+            }
+        })
         .setup(|app| {
             let builder = WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?;
             #[cfg(debug_assertions)]
             if std::env::args().any(|arg| arg == "--smoke-test") {
+                app.state::<Mutex<documents::Documents>>()
+                    .lock()
+                    .unwrap()
+                    .smoke_dir = Some(tempfile::tempdir()?);
                 smoke::run(builder)?;
                 return Ok(());
             }
@@ -21,6 +110,16 @@ fn main() {
                 .build()?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("failed to run Domain Story Modeller");
+        .build(tauri::generate_context!())
+        .expect("failed to build Domain Story Modeller")
+        .run(|app, event| {
+            if let RunEvent::ExitRequested {
+                code: None, api, ..
+            } = event
+            {
+                if route_close(app) {
+                    api.prevent_exit();
+                }
+            }
+        });
 }

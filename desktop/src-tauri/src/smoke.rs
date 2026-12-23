@@ -13,6 +13,9 @@ pub fn run(builder: WebviewWindowBuilder<'_, Wry, App>) -> tauri::Result<()> {
         .visible(false)
         .initialization_script(script)
         .on_document_title_changed(|window, title| {
+            if title == "SMOKE_REQUEST_CLOSE" {
+                window.close().expect("request native close");
+            }
             if let Some(result) = title.strip_prefix("SMOKE: ") {
                 println!("Desktop smoke test: {result}");
                 window.app_handle().exit(i32::from(result != "passed"));
