@@ -15,6 +15,7 @@ Open a single Domain Storytelling v1 YAML document, a DST buffer or a supported 
 | `:DstOpenEgon shared` | Merge work objects by name for display |
 | `:DstPreview [shared\|occurrences]` | Start live updates for this buffer or the DST block at the cursor |
 | `:DstPreviewStop` | Stop live updates and clear preview diagnostics |
+| `:DstStatus` | Show the session state and acknowledge invalidation notices |
 | `:DstReview` | Compare semantic diagram edits with an open ESDM YAML buffer |
 | `:DstApply` | Apply the reviewed changes in one undoable buffer edit |
 | `:DstReject` | Close the review without changing the source or drawing |
@@ -39,7 +40,7 @@ Run `DSM_RECEIVE_SMOKE=1 npm --prefix desktop run smoke:rpc` after a debug build
 1. Open a standalone ESDM YAML buffer and run `:DstPreview` or `:DstOpenEgon`. The [library reservation example](examples/kirjastovaraus.esdm.yaml) works for this exercise.
 2. In Egon, rename `kirjastonhoitaja` to `virkailija` and finish editing the label.
 3. In the source buffer run `:DstReview`. Inspect the read-only diff, including formatting changes. The plugin pauses automatic refresh during review.
-4. In the diff window run `:DstApply`, or press `q` or run `:DstReject` to keep both versions untouched. Rejection leaves diagram edits in Egon.
+4. Run `:DstApply` or `:DstReject` from the original YAML buffer or its diff. In the diff, `q` rejects. Closing the split with `:close` instead leaves an MCP proposal pending for another `:DstReview`. Rejection leaves diagram edits in Egon.
 5. The accepted edit is local to the buffer. Use `u` to undo or `:write` to save. The plugin never writes to the source file.
 
 Review uses the [existing ESDM exporter](README.md#export-an-edited-esdm-copy). DST syntax and embedded Markdown or Org blocks are preview-only. Selection, moves and layout alone do not generate YAML changes.
@@ -50,7 +51,9 @@ After acceptance the plugin normally refreshes the preview using the reviewed YA
 
 ## Live preview
 
-Run `:DstPreview` once. Changes refresh after 400 ms of inactivity (configure with `vim.g.dst_preview_delay_ms`). Only one preview runs per Neovim instance. Another open or preview command, unloading the buffer or changing its filename stops the previous watch. A request already sent can finish. Parser errors appear as buffer diagnostics. Correct the input to resume. After an editor conflict or connection failure, resolve it and run the command again.
+Run `:DstPreview` once. Changes refresh after 400 ms of inactivity (configure with `vim.g.dst_preview_delay_ms`). Only one preview runs per Neovim instance. Another open or preview command, unloading the buffer or changing its filename stops the previous watch. A request already sent can finish. Parser errors appear as buffer diagnostics. Correct the input to resume. Switching focus or visiting other buffers keeps the session alive. Only the active source controls cursor navigation. Temporary transport failures retry via the local session file. Stopping and restarting Local JSON-RPC is supported while the same editor document remains open. On a different document handle, resolve the conflict and explicitly restart the preview.
+
+A non-focusable indicator shows actionable states such as Review pending, Reviewing, Reconnecting, Invalid YAML or a reason for invalidation. It leaves the statusline intact. Use `:DstStatus` to inspect the state, or `require('dst').status()` from a statusline component. A pending proposal survives opening or closing the comparison until rejection, acceptance or invalidation. A changed source invalidates an old proposal when the new preview replaces it. Invalid input keeps the last valid diagram.
 
 ### Follow the cursor and preserve positions
 
@@ -85,11 +88,12 @@ Send one UTF-8 JSON-RPC 2.0 request terminated by a newline per connection. Read
 | Method | Additional parameters | Result |
 | --- | --- | --- |
 | editor.status | none | title, dirty flag, remote document and version, selectedIndex for a single source arrow or null |
-| story.open | text, nonnegative integer version, optional view (occurrences or shared), previous document for refresh, optional incremental and reviewable booleans and review ID | new opaque document handle, version, title, sentence count and source lines |
+| story.open | text, nonnegative integer version, optional openRequest for idempotent retry, view (occurrences or shared), previous document for refresh, optional incremental and reviewable booleans and review ID | new opaque document handle, version, title, sentence count and source lines |
 | story.proposeNew | domain, name, sentences | new proposal in a blank window or with an unchanged, still stored startup draft |
 | story.receive | document | locally accepted desktop YAML and view |
 | story.propose | document, changes, optional dryRun | validated candidate or pending proposal for standalone YAML review |
 | story.review | document, original text | proposed YAML text, review ID and refresh flag |
+| story.rejectReview | document, review | dismiss only the matching review and its proposal |
 | story.checkReview | document, review | verify the diagram still matches the proposal |
 | story.inspect | document | status, view, sentence positions, pins and diagram elements with source references and view UUIDs |
 | story.select | document, index | source index, sequence number, line, highlighted IDs |
@@ -102,6 +106,8 @@ Protocol indexes are zero-based. Lua commands and source lines are one-based. Ev
 Error codes include -32001 for invalid credentials, -32002 for an unavailable session, -32003 for a busy editor, -32004 for stale references, -32005 for a protected document, -32000 for other editor errors, -32601 for unknown methods and -32602 for invalid parameters.
 
 ## Local checks
+
+With the debug app built, run `DSM_RECOVERY_SMOKE=1 npm --prefix desktop run smoke:rpc` from the repository root. This uses a private listener and headless Neovim. It exercises both review windows, simulated focus events, buffer changes, YAML recovery, a listener restart and a lost import response.
 
 From desktop/, build the debug app and run `npm run smoke:rpc` with nvim on PATH. The test starts an isolated hidden WebView and listener with a temporary discovery directory. [Headless Neovim](nvim/smoke.lua) opens a buffer, checks both projections, selection, replay, layout, fit and rejection of stale and conflicting requests. The Rust tests cover invalid credentials and malformed frames. The test runner checks session file cleanup on stop.
 

@@ -9,6 +9,9 @@ local function request(method, params, code)
   assert((err or {}).code == code, method .. ': ' .. vim.inspect(err))
   return result
 end
+if vim.env.DSM_RECOVERY_SMOKE then
+  return assert(loadfile(root .. '/recovery-smoke.lua'))(request)
+end
 if vim.env.DSM_RECEIVE_SMOKE then
   local home = vim.fn.fnamemodify(arg[1], ':h:h:h')
   local binary = vim.env.DSM_MCP_BINARY or root .. '/../src-tauri/target/debug/domain-story-modeller'
@@ -123,6 +126,7 @@ do
   end
   propose()
   vim.cmd('DstReject')
+  assert(vim.wait(4000, function() return api.nvim_get_current_buf()==buf end),'reject')
   assert(source()==original and request('editor.status',{}).proposal==vim.NIL)
   propose()
   vim.cmd('DstApply')
@@ -195,6 +199,7 @@ do
   request('story.review', {document=doc,text='wrong source'}, -32004)
   open_review()
   vim.cmd('DstReject')
+  assert(vim.wait(4000, function() return api.nvim_get_current_buf()==buf end),'reject')
   assert(source() == original and api.nvim_get_current_buf() == buf)
   local notify = vim.notify
   local conflict

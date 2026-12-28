@@ -49,6 +49,8 @@ export class EditorRpc {
   private draftId?: string;
   private preview?: {
     desktop?: boolean;
+    openRequest?: string;
+    invalidated?: string;
     id: string;
     generation: number;
     snapshot: string;
@@ -127,6 +129,7 @@ export class EditorRpc {
         'story.proposeNew',
         'story.receive',
         'story.checkReview',
+        'story.rejectReview',
         'story.layout',
         'story.select',
         'story.replay',
@@ -218,6 +221,29 @@ export class EditorRpc {
           -32602,
           'Expected YAML text, a nonnegative buffer version and a valid view',
         );
+      // A transport failure can lose the reply after the handle rotated.
+      // Return the same handle only for an exact retry of this live import.
+      const openRequest =
+        typeof params.openRequest === 'string' &&
+        params.openRequest.length <= 96
+          ? params.openRequest
+          : undefined;
+      if (
+        openRequest &&
+        active?.openRequest === openRequest &&
+        version === active.version &&
+        view === this.changes.origin?.view &&
+        text === this.changes.origin?.text
+      ) {
+        return {
+          document: active.id,
+          version,
+          title: this.editor.title(),
+          invalidated: active.invalidated,
+          sentences: this.changes.origin.sentences.length,
+          lines: this.changes.origin.sentences.map((s) => s.line),
+        };
+      }
       if (params.document != null && params.document !== active?.id)
         throw new RpcError(-32004, 'Stale document');
       if (active?.desktop && params.document != null) {
@@ -238,6 +264,7 @@ export class EditorRpc {
         const id = crypto.randomUUID();
         this.preview = {
           ...active,
+          openRequest,
           desktop: false,
           id,
           version,
@@ -290,6 +317,8 @@ export class EditorRpc {
           -32005,
           'Save the current diagram before replacing it',
         );
+      const invalidated =
+        refresh && !reviewed ? active.proposal?.id : undefined;
       await this.documents.openBuffer(
         text,
         view,
@@ -300,6 +329,8 @@ export class EditorRpc {
       this.preview = {
         id,
         generation: this.changes.generation,
+        openRequest,
+        invalidated,
         reviewable: params.reviewable === true,
         semantic: this.withoutGeometry(),
         snapshot: JSON.stringify(this.editor.snapshot()),
@@ -309,6 +340,7 @@ export class EditorRpc {
         document: id,
         version,
         title: this.editor.title(),
+        invalidated,
         sentences: this.changes.origin?.sentences.length,
         lines: this.changes.origin?.sentences.map((s) => s.line),
       };
@@ -386,6 +418,7 @@ export class EditorRpc {
           },
         );
       }
+      active.review = undefined;
       active.proposal = {
         id,
         snapshot,
@@ -409,12 +442,14 @@ export class EditorRpc {
       const current = this.editor.snapshot();
       const snapshot = JSON.stringify(current);
       const proposal = active.proposal;
-      active.proposal = undefined;
-      if (proposal && proposal.snapshot !== snapshot)
+      if (proposal && proposal.snapshot !== snapshot) {
+        active.proposal = undefined;
+        active.review = undefined;
         throw new RpcError(
           -32005,
           'Diagram changed. Stale MCP proposal discarded.',
         );
+      }
       const exported =
         proposal?.text ?? (await exportEsdm(origin, current.domainStory));
       if (
@@ -462,6 +497,17 @@ export class EditorRpc {
         refresh,
         proposal: proposal?.id,
       };
+    }
+    if (method === 'story.rejectReview') {
+      if (
+        active.desktop ||
+        !active.review ||
+        params.review !== active.review.id
+      )
+        throw new RpcError(-32004, 'Review is no longer current.');
+      active.review = undefined;
+      active.proposal = undefined;
+      return { document: active.id, rejected: true };
     }
     if (method === 'story.checkReview') {
       const review = active.review;
@@ -528,6 +574,6 @@ export class EditorRpc {
     model
       .get('canvas')
       .scrollToElement(elements.find((e) => e.waypoints) || elements[0]);
-    return { ...sentence, ids: elements.map((e) => e.id), document: active.id };
+    return { ...status(), ...sentence, ids: elements.map((e) => e.id) };
   }
 }

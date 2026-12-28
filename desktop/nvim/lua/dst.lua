@@ -62,6 +62,7 @@ end
 local api = vim.api
 local input = require('dst.input')
 local review = require('dst.review')
+local status = require('dst.status')
 local diagnostics = api.nvim_create_namespace('dst.preview')
 local active, sending, pending
 
@@ -74,6 +75,7 @@ function M.stop()
   local s = active
   active, pending = nil, nil
   if not s then return end
+  status.stop(s)
   review.close(s)
   if s.group then api.nvim_del_augroup_by_id(s.group) end
   cancel_timer(s)
@@ -90,19 +92,38 @@ local function source_line(state, index)
   return state.lines and state.lines[index + 1]
 end
 
--- Poll only the active, unmodified preview. A sentence highlight selects a
--- group, whereas a single arrow selected in Egon is a navigation request.
+function M.status()
+  return status.text(active)
+end
+
+function M.show_status()
+  vim.notify('DSM · ' .. M.status())
+  if active then active.notice = nil; status.update(active) end
+end
+
+local function transient(err)
+  return not err.code or err.code == -32001 or err.code == -32002 or err.code == -32003
+end
+
+local refresh
+-- Keep watching for proposals even when another buffer has focus. Cursor
+-- navigation is limited to the exact source version in the active window.
 local function sync(s)
-  local function ready()
-    return active == s and s.started and not s.review and not sending and not s.timer
-      and api.nvim_get_current_buf() == s.buf and api.nvim_get_mode().mode == 'n'
+  if s.paused or s.polling or active ~= s or sending or s.timer or not api.nvim_buf_is_loaded(s.buf) then return end
+  if s.retry then
+    if uv.now() < s.retry then return end
+    s.retry, s.requested = nil, nil
+    return refresh(s)
   end
-  if s.polling or not ready() then return end
+  if not s.started then return end
   local state = vim.b[s.buf].dst_story
   if not state or state.version ~= api.nvim_buf_get_changedtick(s.buf) then return end
+  local function navigating()
+    return s.live and not s.review and api.nvim_get_current_buf() == s.buf and api.nvim_get_mode().mode == 'n'
+  end
   local line = api.nvim_win_get_cursor(0)[1]
   local index
-  if line <= s.last_line and line > state.offset then
+  if navigating() and line <= s.last_line and line > state.offset then
     for i = 0, state.sentences - 1 do
       local first = source_line(state, i)
       if first and first <= line then index = i end
@@ -113,17 +134,31 @@ local function sync(s)
   s.polling = true
   M.request(select and 'story.select' or 'editor.status', {document = state.document, index = index}, function(result, err)
     s.polling = false
-    if not ready() or state.version ~= api.nvim_buf_get_changedtick(s.buf)
+    if active ~= s or sending or s.timer or not api.nvim_buf_is_loaded(s.buf)
+      or state.version ~= api.nvim_buf_get_changedtick(s.buf)
       or (vim.b[s.buf].dst_story or {}).document ~= state.document then return end
-    if err and err.code == -32003 then return end
-    if err or result.document ~= state.document then
-      M.stop()
-      return notify(err or {message = 'Editor changed. Live preview stopped.'})
+    if err and transient(err) then
+      s.problem = 'Reconnecting'
+      return status.update(s)
     end
-    if type(result.proposal) == 'string' and s.notified ~= result.proposal then
-      s.notified = result.proposal
+    if err or result.document ~= state.document then
+      s.paused = true
+      s.problem = 'Editor changed · preview paused'
+      if s.review then review.close(s) end
+      if s.proposal then s.notice = 'Proposal invalidated · document changed' end
+      s.proposal = nil
+      return status.update(s)
+    end
+    s.problem = nil
+    local id = type(result.proposal) == 'string' and result.proposal or nil
+    if s.proposal and not id and not s.review then s.notice = 'Proposal no longer pending' end
+    s.proposal = id
+    if id and s.notified ~= id then
+      s.notified, s.notice = id, nil
       vim.notify('MCP proposal ready. Run :DstReview to inspect it.')
     end
+    status.update(s)
+    if not navigating() then return end
     if select then
       s.index, s.arrow = index, nil
     elseif api.nvim_win_get_cursor(0)[1] == line then
@@ -140,21 +175,25 @@ local function sync(s)
   end)
 end
 
-local function refresh(s, approved)
-  if active ~= s or s.review then return end
+refresh = function(s, approved)
+  if active ~= s or s.review or s.paused then return end
   -- Every successful open rotates the document handle, even if the buffer
   -- changed in flight. Wait for that handle before sending the latest edit.
+  if approved then s.approval = {id=approved, version=api.nvim_buf_get_changedtick(s.buf)} end
   if sending then pending = s return end
   local buf = s.buf
   local version = api.nvim_buf_get_changedtick(buf)
   if version == s.requested then return end
-  s.requested = version
+  s.requested, s.retry = version, nil
+  approved = s.approval and s.approval.version == version and s.approval.id or nil
   local function current()
     return active == s and api.nvim_buf_is_loaded(buf) and api.nvim_buf_get_changedtick(buf) == version
   end
   local text, offset = input.read(buf, s.input)
   local function invalid(message, line)
     if not s.live then return notify({message = message}) end
+    s.problem = s.input.dst and 'Invalid DST' or 'Invalid YAML'
+    status.update(s)
     vim.diagnostic.set(diagnostics, buf, {{
       lnum = math.min(offset + (line or 0), api.nvim_buf_line_count(buf) - 1),
       col = 0, message = message, source = 'DST', severity = vim.diagnostic.severity.ERROR,
@@ -166,36 +205,46 @@ local function refresh(s, approved)
   if state and s.text == text then
     -- Surrounding prose moved the block. Only source navigation changes.
     state.offset, state.version = offset, version
+    s.problem = nil
+    status.update(s)
     vim.b[buf].dst_story = state
     return vim.diagnostic.reset(diagnostics, buf)
   end
   local function send(document, source_map)
     if not current() then return end
     sending = true
+    if not s.open or s.open.version ~= version then
+      s.open = {version=version, id=tostring(uv.os_getpid()) .. '-' .. tostring(uv.hrtime())}
+    end
     M.request('story.open', {
+      openRequest = s.open.id,
       receive = state and state.received or nil, text = document, reviewable = not s.input.dst, view = s.view, version = version, document = state and state.document,
       incremental = approved ~= nil or (s.live and s.started) or false, review = approved,
     }, function(result, err)
       sending = false
-      if api.nvim_buf_is_loaded(buf) then
+      if active == s and api.nvim_buf_is_loaded(buf) then
         if not err then
           result.source_map, result.offset = source_map, offset
           vim.b[buf].dst_story = result
-          s.text = text
+          s.text, s.problem, s.approval, s.retry, s.open = text, nil, nil, nil, nil
+          if result.invalidated then s.notice = 'Proposal invalidated · source changed' end
+          s.proposal = nil
+          status.update(s)
           if current() then
             vim.diagnostic.reset(diagnostics, buf)
             if not s.live or not s.started then vim.notify(result.title .. ' · ' .. result.sentences .. ' sentences') end
             s.started, s.index, s.arrow = true, nil, nil
           end
-        elseif active == s then
-          if approved then
-            M.stop()
-            notify({message = 'YAML updated in memory. Editor refresh stopped. ' .. err.message})
+        elseif current() then
+          if transient(err) and s.live then
+            s.problem, s.retry = 'Reconnecting', uv.now() + 700
+            status.update(s)
           elseif err.code == -32000 then
-            if current() then invalid(err.message) end
+            invalid(err.message)
           else
-            if err.code == -32004 then vim.b[buf].dst_story = nil end
-            M.stop()
+            if err.code == -32004 then s.paused = true end
+            s.problem = 'Preview paused · ' .. err.message
+            status.update(s)
             notify(err)
           end
         end
@@ -285,6 +334,7 @@ end
 
 function M.open(view, live)
   if live and empty(api.nvim_get_current_buf()) then return M.receive(true) end
+  if active and active.paused and active.buf == api.nvim_get_current_buf() then vim.b.dst_story = nil end
   local received=vim.b.dst_story
   if received and received.received then view=received.view end
   M.stop()
@@ -295,9 +345,14 @@ function M.open(view, live)
   active = s
   s.group = api.nvim_create_augroup('DstPreview', {clear = true})
   api.nvim_create_autocmd({'BufUnload', 'BufFilePre'}, {buffer = buf, group = s.group, callback = M.stop})
-  if live then
+  if live or not source.dst then
+    api.nvim_create_autocmd({'FocusGained','BufEnter','TabEnter'}, {group=s.group,callback=function()
+      vim.schedule(function() if active == s then status.update(s); sync(s) end end)
+    end})
     s.poll = uv.new_timer()
     s.poll:start(350, 350, vim.schedule_wrap(function() sync(s) end))
+  end
+  if live then
     api.nvim_create_autocmd({'TextChanged', 'TextChangedI', 'TextChangedP'}, {
       buffer = buf, group = s.group, callback = function()
         cancel_timer(s)
@@ -306,6 +361,10 @@ function M.open(view, live)
         timer = vim.defer_fn(function()
           if s.timer ~= timer then return end
           s.timer = nil
+          if s.review and api.nvim_buf_get_changedtick(buf) ~= s.review.version then
+            s.notice = 'Review invalidated · source changed'
+            review.close(s)
+          end
           refresh(s)
         end, vim.g.dst_preview_delay_ms or 400)
         s.timer = timer
@@ -320,7 +379,14 @@ function M.review()
   local s = active
   review.start(s, M.request, function(id, reload)
     if active == s then
-      if reload == false then return M.stop() end
+      if reload == false then
+        -- The source was updated locally but no diagram refresh can retire
+        -- the review. Dismiss its exact ID without replacing the drawing.
+        M.request('story.rejectReview', {document=vim.b[s.buf].dst_story.document, review=id}, function(_, err)
+          if err then notify({message='Source applied. Could not clear the old review. ' .. err.message}) end
+        end)
+        return M.stop()
+      end
       cancel_timer(s)
       refresh(s, id)
     end
@@ -328,7 +394,7 @@ function M.review()
 end
 
 function M.apply() review.apply(active) end
-function M.reject() review.close(active) end
+function M.reject() review.reject(active) end
 
 function M.command(method, number)
   local buf = vim.api.nvim_get_current_buf()

@@ -91,7 +91,7 @@ Example arguments for a batch follow. Replace placeholders with values from one 
 }
 ```
 
-All existing targets refer to the inspected version. Added sentences use final actor names and are appended in request order. The server validates the batch on a copy, including scope and pin matching. Only one pending proposal is allowed per preview. Use `:DstReview` in Neovim, then `:DstApply` or `:DstReject`. Opening the diff consumes the pending proposal. Refreshing the source invalidates it. A changed diagram prevents acceptance. No MCP tool can approve the diff or save the source. For a preview opened with `dsm_open` by this MCP session, the tools instead return a dry run with candidate YAML and `queued: false`.
+All existing targets refer to the inspected version. Added sentences use final actor names and are appended in request order. The server validates the batch on a copy, including scope and pin matching. Only one pending proposal is allowed per preview. Use `:DstReview` in Neovim, then `:DstApply` or `:DstReject`. The proposal remains pending during review. Either the YAML or the diff buffer can apply or reject it. Closing the split without deciding leaves it available for another review. Refreshing the source invalidates it. A changed diagram prevents acceptance. No MCP tool can approve the diff or save the source. For a preview opened with `dsm_open` by this MCP session, the tools instead return a dry run with candidate YAML and `queued: false`.
 
 ## Review in Egon
 

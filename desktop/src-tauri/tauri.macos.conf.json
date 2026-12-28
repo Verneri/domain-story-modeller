@@ -5,6 +5,7 @@
       "../nvim/lua/dst.lua": "nvim/lua/dst.lua",
       "../nvim/lua/dst/input.lua": "nvim/lua/dst/input.lua",
       "../nvim/lua/dst/review.lua": "nvim/lua/dst/review.lua",
+      "../nvim/lua/dst/status.lua": "nvim/lua/dst/status.lua",
       "../nvim/plugin/dst.lua": "nvim/plugin/dst.lua"
     }
   }

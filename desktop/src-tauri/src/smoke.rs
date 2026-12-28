@@ -73,6 +73,22 @@ pub fn rpc_test(app: tauri::AppHandle) {
                 .arg(directory.path())
                 .status()
         } else {
+            if std::env::var_os("DSM_RECOVERY_SMOKE").is_some() {
+                let signal = directory.path().join("restart");
+                let handle = app.clone();
+                let path = session.clone();
+                std::thread::spawn(move || {
+                    for _ in 0..600 {
+                        if signal.is_file() {
+                            crate::rpc::stop(&handle);
+                            std::thread::sleep(std::time::Duration::from_secs(3));
+                            crate::rpc::start(&handle, &path).expect("restart test listener");
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                });
+            }
             std::process::Command::new("nvim")
                 .args(["--headless", "-u", "NONE", "-i", "NONE", "-n", "-l"])
                 .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../nvim/smoke.lua"))

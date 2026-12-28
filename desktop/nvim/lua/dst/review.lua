@@ -1,6 +1,7 @@
 -- Keep the proposal in memory. The diff window is display-only and its
 -- contents never become the source of the accepted edit.
 local M = {}
+local status = require('dst.status')
 local api = vim.api
 local input = require('dst.input')
 
@@ -12,6 +13,7 @@ function M.close(s)
   local r = s and s.review
   if not r then return end
   s.review = nil
+  status.update(s)
   if r.diff and api.nvim_buf_is_valid(r.diff) then
     api.nvim_buf_delete(r.diff, {force = true})
   end
@@ -46,9 +48,9 @@ local function show(s, r)
   vim.bo[buf].modifiable = false
   vim.bo[buf].filetype = 'diff'
   api.nvim_create_autocmd('BufWipeout', {buffer = buf, once = true, callback = function()
-    if s.review == r then s.review = nil end
+    if s.review == r then s.review = nil; vim.schedule(function() status.update(s) end) end
   end})
-  vim.keymap.set('n', 'q', function() M.close(s) end, {buffer = buf})
+  vim.keymap.set('n', 'q', function() M.reject(s) end, {buffer = buf})
   api.nvim_open_win(buf, true, {split = 'below', win = 0})
 end
 
@@ -64,6 +66,7 @@ function M.start(s, request, accepted)
   local r = {document = state.document, version = state.version, source = input.read(s.buf, s.input),
     request = request, accepted = accepted}
   s.review = r
+  status.update(s)
   request('story.review', {document = r.document, text = r.source}, function(result, err)
     if s.review ~= r then return end
     if err or not unchanged(s, r) or api.nvim_get_current_buf() ~= s.buf
@@ -76,39 +79,92 @@ function M.start(s, request, accepted)
       return vim.notify('No semantic changes in the diagram.')
     end
     r.proposal = result.proposal
+    s.proposal = r.proposal
+    s.problem, s.notice = nil, nil
     r.id, r.text, r.refresh = result.review, result.text, result.refresh
     show(s, r)
   end)
 end
 
-function M.apply(s)
+local function focused(s, r)
+  local buf = api.nvim_get_current_buf()
+  return buf == s.buf or buf == r.diff
+end
+
+local function current_review(s)
   local r = s and s.review
-  if not r or not r.diff or api.nvim_get_current_buf() ~= r.diff then
-    return fail('Use :DstApply in the :DstReview window.')
+  if not r or not r.diff or not focused(s, r) then
+    fail('Use the active YAML buffer or its :DstReview window.')
+    return
   end
-  if r.checking then return end
-  local function conflict(message)
+  if not r.checking then return r end
+end
+
+local function invalidate(s, message)
+  s.notice = 'Review invalidated · ' .. message
+  s.proposal = nil
+  M.close(s)
+  fail(message)
+end
+
+function M.reject(s)
+  local r = current_review(s)
+  if not r then return end
+  r.checking = true
+  r.request('story.rejectReview', {document=r.document, review=r.id}, function(_, err)
+    if s.review ~= r then return end
+    r.checking = false
+    if err then
+      if err.code == -32004 then return invalidate(s, err.message) end
+      return fail(err.message .. ' Retry :DstReject.')
+    end
+    s.proposal, s.notice, s.problem = nil, nil, nil
     M.close(s)
-    fail(message or 'Source changed during review. No changes applied.')
+  end)
+end
+
+function M.apply(s)
+  local r = current_review(s)
+  if not r then return end
+  local function writable()
+    return not vim.bo[s.buf].readonly and vim.bo[s.buf].modifiable
   end
-  if not unchanged(s, r) then return conflict() end
+  local function valid()
+    if not unchanged(s, r) then
+      invalidate(s, 'Source changed during review. No changes applied.')
+    elseif not focused(s, r) then
+      fail('Return to the source or review buffer to apply.')
+    elseif not writable() then
+      fail('Source buffer is read-only.')
+    else
+      return true
+    end
+  end
+  if not valid() then return end
   r.checking = true
   r.request('story.checkReview', {document = r.document, review = r.id}, function(result, err)
     if s.review ~= r then return end
-    if err then return conflict(err.message) end
-    if result.review ~= r.id or result.document ~= r.document or api.nvim_get_current_buf() ~= r.diff then
-      return conflict('Review is no longer current.')
+    r.checking = false
+    if err then
+      if err.code == -32004 or err.code == -32005 then return invalidate(s, err.message) end
+      return fail(err.message .. ' Retry :DstApply.')
     end
+    if result.review ~= r.id or result.document ~= r.document then
+      return invalidate(s, 'Review is no longer current.')
+    end
+    if not valid() then return end
     M.close(s)
-    -- Closing the split can trigger user autocmds, so recheck afterwards.
-    if not unchanged(s, r) then return conflict() end
-    if vim.bo[s.buf].readonly or not vim.bo[s.buf].modifiable then
-      return fail('Source buffer is read-only.')
+    -- Closing the split can trigger user autocmds. Never redirect edits to
+    -- whatever buffer a callback happens to focus.
+    if s.stopped or s.review or not unchanged(s, r) or not writable() or not focused(s, r) then
+      return fail('Source or focus changed while closing the review. No changes applied.')
     end
     local text = r.text
     if vim.bo[s.buf].endofline then text = text:gsub('\n$', '') end
     local lines = vim.split(text, '\n', {plain = true})
     api.nvim_buf_set_lines(s.buf, 0, -1, false, lines)
+    s.proposal, s.notice, s.problem = nil, nil, nil
+    status.update(s)
     r.accepted(r.id, r.refresh)
     vim.notify('YAML updated in memory. Use u to undo or :write to save.')
   end)
