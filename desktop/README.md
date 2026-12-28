@@ -15,7 +15,7 @@ The toolbar retains the web import and export tools. Imports from the toolbar, f
 
 ## Wardley Map
 
-Choose **File → Wardley Map…**. The map opens in an isolated editor over the current story. Start blank with the palette, choose **Open OWM…** for a local `.owm` file, or select **Value chain…** to review the [delivery strategy example](wardley/README.md). Drag a component to reassess its position. **Save copy…** requires a new `.owm` filename. **Back to Egon** returns to the unchanged story. While the map is open, native Open and Save target the map and the first close request returns to the story. Save separately before quitting. Maps have no automatic recovery or MCP commands yet.
+Choose **File → Wardley Map…**. The map opens in an isolated editor over the current story. Start blank with the palette, choose **Open OWM…** for a local `.owm` file, or select **Value chain…** to review the [delivery strategy example](wardley/README.md). Drag a component to reassess its position. **Save copy…** requires a new `.owm` filename. **Back to Egon** returns to the unchanged story. While the map is open, native Open and Save target the map and the first close request returns to the story. Save separately before quitting. Use [Wardley MCP tools](MCP.md#wardley-maps) to review a proposed map from ChatGPT without Neovim. Maps have no automatic recovery.
 
 ## Neovim and local control
 

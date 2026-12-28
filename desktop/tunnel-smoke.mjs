@@ -81,6 +81,10 @@ try {
         [
           "dsm_status",
           "dsm_inspect",
+          "dsm_wardley_start",
+          "dsm_wardley_inspect",
+          "dsm_wardley_propose",
+          "dsm_wardley_withdraw",
           "dsm_replace_sentence",
           "dsm_insert_sentence",
           "dsm_move_sentence",
@@ -97,6 +101,8 @@ try {
       for (const [name, args] of [
         ["dsm_open", { text: "test", version: 1 }],
         ["dsm_layout", { document: "test" }],
+        ["dsm_wardley_apply", {}],
+        ["dsm_wardley_save", {}],
         ["dsm_apply", { document: "test" }],
         ["dsm_save", { document: "test" }],
       ]) {
@@ -104,7 +110,7 @@ try {
         assert.equal(denied.error?.code, -32602);
       }
     } else if (path) assert.deepEqual(names, ["dsm_status", "dsm_inspect"]);
-    else assert.equal(names.length, 18);
+    else assert.equal(names.length, 22);
     console.log(path || "/main", names.length, "tools");
   }
   const denied = await rpc("/dsm", "tools/call", {

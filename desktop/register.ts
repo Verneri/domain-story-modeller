@@ -67,6 +67,7 @@ appConfig.providers.push(
           '#canvas .desktop-pin .djs-visual { outline: 3px dashed #00867e; outline-offset: 5px; }';
         document.head.append(style);
         const workspace = wardleyWorkspace(tauri.core.invoke);
+        rpc.wardley = workspace;
         const run = (action: Action | 'wardley') =>
           workspace.route(action) ||
           action === 'wardley' ||

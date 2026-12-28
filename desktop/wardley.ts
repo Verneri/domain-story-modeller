@@ -100,5 +100,47 @@ export function wardleyWorkspace(invoke: Invoke) {
     if (action === 'close') send('exit');
     return true;
   }
-  return { route };
+  async function request(method: string, params: Record<string, unknown>) {
+    if (
+      ![
+        'wardley.start',
+        'wardley.inspect',
+        'wardley.propose',
+        'wardley.withdraw',
+      ].includes(method)
+    )
+      throw Error('Unsupported Wardley operation.');
+    if (method === 'wardley.start') await show();
+    const view = dialog;
+    if (!view)
+      throw Error('Open the Wardley workspace with dsm_wardley_start.');
+    const deadline = Date.now() + 15000;
+    while (view === dialog && !view.dataset.ready && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    const target = frame?.contentWindow;
+    if (view !== dialog || !view.dataset.ready || !target || pending)
+      throw Error('Wardley workspace unavailable.');
+    return new Promise<unknown>((resolve, reject) => {
+      const { port1, port2 } = new MessageChannel();
+      const timer = setTimeout(() => {
+        port1.close();
+        reject(Error('Wardley response timed out. Inspect again.'));
+      }, 10000);
+      port1.onmessage = ({ data }) => {
+        clearTimeout(timer);
+        port1.close();
+        if (dialog !== view) reject(Error('Wardley workspace closed.'));
+        else if (data.error) reject(Error(data.error));
+        else resolve(data.result);
+      };
+      target.postMessage({ method, params }, '*', [port2]);
+    });
+  }
+  return {
+    route,
+    request,
+    get visible() {
+      return !!dialog;
+    },
+  };
 }

@@ -55,7 +55,7 @@ try {
   assert.equal(init.protocolVersion, "2025-11-25");
   send({ method: "notifications/initialized" });
   await request("ping");
-  assert.equal((await request("tools/list")).tools.length, 18);
+  assert.equal((await request("tools/list")).tools.length, 22);
   assert.equal((await tool("dsm_status")).document, null);
   const text = `apiVersion: schema.esdm.io/domain-storytelling/v1
 kind: domain-story
@@ -153,8 +153,40 @@ sentences:
   await tool("dsm_open", { document, text, version: 3 }, true);
   await tool("dsm_layout", { document: next.document });
   assert.equal((await tool("dsm_status")).document, next.document);
+  await tool("dsm_wardley_inspect", {}, true);
+  const start = await tool("dsm_wardley_start");
+  assert(start.revision);
+  const wardley = {
+    revision: start.revision,
+    owm: "title Review\nanchor Customer [0.9, 0.3]\ncomponent Service [0.5, 0.4]\nCustomer -> Service",
+  };
+  await tool("dsm_wardley_propose", { ...wardley, revision: "stale" }, true);
+  const offer = await tool("dsm_wardley_propose", wardley);
+  assert(offer.queued);
+  const inspect = await tool("dsm_wardley_inspect");
+  assert.equal(inspect.owm, start.owm);
+  assert.equal(inspect.proposal, offer.proposal);
+  assert(!JSON.stringify(inspect).includes(offer.withdrawalKey));
+  await tool(
+    "dsm_wardley_withdraw",
+    { proposal: offer.proposal, withdrawalKey: "wrong" },
+    true,
+  );
+  assert(
+    (
+      await tool("dsm_wardley_withdraw", {
+        proposal: offer.proposal,
+        withdrawalKey: offer.withdrawalKey,
+      })
+    ).withdrawn,
+  );
+  assert.equal(
+    (await tool("dsm_wardley_inspect")).lastDecision.outcome,
+    "withdrawn",
+  );
+  assert.equal((await tool("dsm_status")).document, next.document);
   console.log(
-    "MCP stdio, eighteen editor tools and stale preview checks passed",
+    "MCP stdio, twenty-two editor tools and stale preview checks passed",
   );
 } finally {
   server.stdin.end();

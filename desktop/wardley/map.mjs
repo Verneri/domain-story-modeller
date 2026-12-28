@@ -1,3 +1,4 @@
+import { installReview } from "./review.mjs";
 import "diagram-js/assets/diagram-js.css";
 import "@miragon/wardley-renderer/assets/wardley.css";
 import { Modeler } from "@miragon/wardley-renderer";
@@ -8,6 +9,7 @@ const el = (selector) => document.querySelector(selector);
 const map = new Modeler({ container: el("#map") });
 const output = el("output");
 const blank = "title Untitled Map\n";
+let invalidate;
 let baseline,
   busy = false,
   file = "Untitled";
@@ -35,6 +37,7 @@ async function load(source, name, saved) {
   if (diagnostics.length)
     throw Error("Line " + diagnostics[0].line + " · " + diagnostics[0].message);
   const { warnings } = await map.importDSL(source);
+  invalidate?.();
   file = name;
   baseline = saved ? map.exportDSL() : null;
   update();
@@ -132,5 +135,13 @@ el("#ratings form").onsubmit = async (e) => {
   }
 };
 load(blank, file, true)
-  .then(() => parent.postMessage({ action: "ready" }, "*"))
+  .then(() => {
+    invalidate = installReview(
+      map,
+      () => busy,
+      (owm) => load(owm, file, false),
+      update,
+    );
+    parent.postMessage({ action: "ready" }, "*");
+  })
   .catch((e) => (output.textContent = e.message));

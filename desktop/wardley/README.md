@@ -11,6 +11,10 @@
 3. Choose **Create map**. Use the canvas to move components and edit connections. Reopening the form creates a new projection from the form entries. It does not import subsequent canvas edits.
 4. Save to a fresh `.owm` file. The editor exports readable OWM with source hints in comments. These comments are not stable identities. Keep the original file. Unsupported syntax reported by the parser prevents import.
 
+## Review MCP proposals
+
+The [Wardley tools](../MCP.md#wardley-maps) use the local RPC methods `wardley.start`, `wardley.inspect`, `wardley.propose` and `wardley.withdraw`. The workspace sends only these methods into the frame over one-shot message channels. Local file operations and review buttons are separate. A pending proposal is rendered in two read-only viewers. Its acceptance checks the active revision again before loading OWM into the editable map. The original source file and the background Egon story are independent.
+
 ## Proposed handoff to ESDM-LinkML
 
 The [small fixture](chain.mjs) exercises the UI only. Its array indexes have no cross-project meaning. The next useful input is a reviewed user need, candidate components and directed dependency claims. Each claim needs an ID, an assessment status and its supporting source references or explicit hypothesis. For story evidence, include source revision, document index and pointer. A component can depend on multiple occurrences. A story arrow alone does not establish a dependency.
@@ -24,6 +28,7 @@ After the [desktop setup](../README.md), run from the repository root with Chrom
 ```sh
 npm --prefix desktop/wardley test
 npm --prefix desktop run verify
+npm --prefix desktop run smoke:mcp
 ```
 
-The Chrome test exercises the real embedded editor with in-memory file dialogs, synthetic positions, partial placement, discard protection, reopening and a pointer drag. Rust tests check file extensions and no-overwrite writes. The Tauri smoke test opens and exits the workspace over a recovered diagram and checks its snapshot. The build regenerates the embedded page before dev and build. Run `npm --prefix desktop run wardley` after changing the frame during development.
+The Chrome test exercises the real embedded editor with in-memory file dialogs, synthetic positions, partial placement, discard protection, reopening a pointer drag, stale revisions, rejection, withdrawal and local approval. The stdio test exercises the four tools against a hidden Tauri WebView. Rust tests check file extensions and no-overwrite writes. The Tauri smoke test opens and exits the workspace over a recovered diagram and checks its snapshot. The build regenerates the embedded page before dev and build. Run `npm --prefix desktop run wardley` after changing the frame during development.

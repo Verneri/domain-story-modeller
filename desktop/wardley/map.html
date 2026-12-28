@@ -108,6 +108,48 @@
     #problem {
       color: #972619;
     }
+    #review {
+      width: 96vw;
+      max-width: 1480px;
+      max-height: 94vh;
+    }
+    #review .comparison {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    #review section {
+      min-width: 0;
+    }
+    #review small {
+      color: #516974;
+      margin-left: 12px;
+    }
+    #review .drawing {
+      height: 38vh;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #c9d7dc;
+      border-radius: 8px;
+      margin-top: 8px;
+    }
+    #review pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      overflow: auto;
+      max-height: 18vh;
+      background: #f2f6f9;
+      padding: 12px;
+      font-size: 13px;
+    }
+    #review section:last-child pre {
+      background: #e2f6ec;
+    }
+    #review footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+    }
   </style>
   <body>
     <header>
@@ -119,6 +161,29 @@
       ><button id="exit">Back to Egon</button>
     </header>
     <div id="map"></div>
+    <dialog id="review" aria-labelledby="review-title">
+      <h2 id="review-title">Review Wardley proposal</h2>
+      <p>
+        Applying replaces the entire map in memory and resets undo history. Use
+        Save copy to keep it.
+      </p>
+      <div class="comparison">
+        <section>
+          <strong>Current</strong><small></small>
+          <div class="drawing"></div>
+          <pre></pre>
+        </section>
+        <section>
+          <strong>Proposed</strong><small></small>
+          <div class="drawing"></div>
+          <pre></pre>
+        </section>
+      </div>
+      <footer>
+        <button id="reject">Reject</button
+        ><button id="apply" class="primary">Apply changes</button>
+      </footer>
+    </dialog>
     <dialog id="ratings">
       <form>
         <h2>Delivery strategy · hypothesis</h2>

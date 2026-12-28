@@ -1,6 +1,7 @@
 # Desktop roadmap
 
 - [x] Open a separate [Wardley workspace](wardley/README.md) with native OWM copies and manual assessment of a sample value chain.
+- [x] Open and inspect Wardley maps over MCP, review complete OWM proposals side by side, and withdraw pending changes by receipt.
 - [ ] Review an ESDM-LinkML projection with evidence for each proposed dependency and separate assessment revisions.
 - [x] Isolated Tauri shell and local verification commands.
 - [x] Add a [macOS release script](README.md#macos-release) and custom desktop icon.

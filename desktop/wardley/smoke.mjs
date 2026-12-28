@@ -70,6 +70,13 @@ try {
   await frame.locator("output").getByText("Untitled").waitFor();
   await frame.locator("#open").click();
   await frame.locator("output").getByText("review.owm").waitFor();
+  const rpc = (method, params = {}) =>
+    page.evaluate(
+      ([method, params]) =>
+        window.workspace.request("wardley." + method, params),
+      [method, params],
+    );
+  const prior = await rpc("inspect");
   const symbol = frame
     .locator(
       '[data-element-id="' + map.elements[2].id + '"] .djs-visual circle',
@@ -89,12 +96,69 @@ try {
   assert.notDeepEqual(moved.elements[2].position, map.elements[2].position);
   assert.deepEqual(moved.elements.slice(0, 2), map.elements.slice(0, 2));
   assert.deepEqual(moved.edges, map.edges);
+  const current = await rpc("start");
+  assert.notEqual(current.revision, prior.revision);
+  const edit = {
+    revision: current.revision,
+    owm:
+      current.owm.trimEnd() +
+      "\ncomponent Osaava tiimi [0.45, 0.6]\nKehityskyvykkyys -> Osaava tiimi\n",
+  };
+  await assert.rejects(
+    rpc("propose", { ...edit, revision: prior.revision }),
+    /Stale/,
+  );
+  await assert.rejects(
+    rpc("propose", { ...edit, owm: "component X [4,5]" }),
+    /Line/,
+  );
+  await assert.rejects(rpc("apply"), /Unsupported/);
+  const receipt = await rpc("propose", edit);
+  assert(receipt.queued);
+  assert.equal(
+    await frame.locator("#review .drawing .djs-container").count(),
+    2,
+  );
+  const pending = await rpc("inspect");
+  assert.equal(pending.owm, current.owm);
+  assert(!JSON.stringify(pending).includes(receipt.withdrawalKey));
+  await assert.rejects(rpc("propose", edit), /Finish/);
+  await assert.rejects(
+    rpc("withdraw", { ...receipt, withdrawalKey: "wrong" }),
+    /Invalid/,
+  );
+  assert((await rpc("withdraw", receipt)).withdrawn);
+  assert.equal((await rpc("inspect")).lastDecision.outcome, "withdrawn");
+  await rpc("propose", edit);
+  await assert.rejects(rpc("withdraw", receipt), /expired/);
+  await frame.locator("#reject").click();
+  assert.equal((await rpc("inspect")).lastDecision.outcome, "rejected");
+  assert.equal((await rpc("inspect")).owm, current.owm);
+  await rpc("propose", edit);
+  for (const panel of ["first-child", "last-child"]) {
+    const box = await frame
+      .locator("#review section:" + panel + " .drawing .djs-container > svg")
+      .boundingBox();
+    assert(box && box.width > 200 && box.height > 150);
+  }
   if (process.env.DSM_WARDLEY_SCREENSHOT)
     await page.screenshot({ path: process.env.DSM_WARDLEY_SCREENSHOT });
+  await frame.locator("#apply").click();
+  await frame.locator("#review").waitFor({ state: "hidden" });
+  const accepted = await rpc("inspect");
+  assert.equal(accepted.lastDecision.outcome, "accepted");
+  assert.notEqual(accepted.revision, current.revision);
+  assert.equal(parse(accepted.owm).map.edges.length, 3);
+  assert.equal(
+    parse(await page.evaluate(() => window.saved)).map.edges.length,
+    2,
+  );
+  await assert.rejects(rpc("propose", edit), /Stale/);
   await frame.locator("#exit").click();
+  await frame.locator("#confirm button[value=discard]").click();
   await page.waitForSelector("iframe", { state: "detached" });
   console.log(
-    "Wardley placement, partial projection, discard guard, OWM copy, reopen, graphical move and exit passed",
+    "Wardley placement, partial projection, discard guard, OWM copy, reopen, move, proposal, withdrawal, reject, apply and exit passed",
   );
 } finally {
   await browser.close();

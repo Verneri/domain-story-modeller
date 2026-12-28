@@ -1,3 +1,4 @@
+import type { wardleyWorkspace } from './wardley';
 import { reviewProposal } from './proposal-dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { inject, Injectable } from '@angular/core';
@@ -32,6 +33,7 @@ class RpcError extends Error {
 
 @Injectable({ providedIn: 'root' })
 export class EditorRpc {
+  wardley?: ReturnType<typeof wardleyWorkspace>;
   private readonly editor = inject(EditorAdapter);
   private readonly documents = inject(Documents);
   private readonly changes = inject(DesktopChanges);
@@ -125,6 +127,27 @@ export class EditorRpc {
   }
 
   private async dispatch({ method, params }: RpcRequest) {
+    if (method.startsWith('wardley.') && this.wardley) {
+      if (
+        method === 'wardley.start' &&
+        (this.documents.isBusy ||
+          this.dismissDialog ||
+          this.modeler.getModeler().get('directEditing').isActive())
+      )
+        throw new RpcError(
+          -32003,
+          'Finish the current editor operation first.',
+        );
+      return this.wardley.request(method, params);
+    }
+    if (
+      this.wardley?.visible &&
+      (method === 'story.proposeNew' || method === 'story.propose')
+    )
+      throw new RpcError(
+        -32003,
+        'Return to Egon before proposing story edits.',
+      );
     const model = this.modeler.getModeler();
     const active =
       this.preview?.generation === this.changes.generation
