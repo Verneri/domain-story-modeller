@@ -62,6 +62,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     file.prepend_items(&[
         &MenuItem::with_id(app, "open", "Open…", true, Some("CmdOrCtrl+O"))?,
         &esdm,
+        &MenuItem::with_id(app, "wardley", "Wardley Map…", true, None::<&str>)?,
         &MenuItem::with_id(
             app,
             "exportEsdm",
@@ -133,6 +134,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             rpc::rpc_reply,
             documents::open_esdm,
+            documents::open_wardley,
+            documents::save_wardley,
             documents::export_esdm,
             documents::show_source,
             documents::open_layout,
@@ -148,7 +151,8 @@ fn main() {
             "toggleRpc" => rpc::toggle(app),
             "close" if !route_close(app) => app.exit(0),
             action @ ("open" | "save" | "saveAs" | "pin" | "unpin" | "arrange" | "saveLayout"
-            | "loadLayout" | "occurrences" | "shared" | "source" | "exportEsdm") => {
+            | "loadLayout" | "occurrences" | "shared" | "source" | "exportEsdm"
+            | "wardley") => {
                 let _ = app.emit("document-action", action);
             }
             _ => {}

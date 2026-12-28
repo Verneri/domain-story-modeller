@@ -13,6 +13,10 @@ The window title shows the associated filename and a bullet for pending edits. A
 
 The toolbar retains the web import and export tools. Imports from the toolbar, file drops and recovered drafts have no associated path, so their first Save asks for a destination. Autosaved drafts remain in WebView storage. Discarding edits does not erase existing recovery drafts.
 
+## Wardley Map
+
+Choose **File → Wardley Map…**. The map opens in an isolated editor over the current story. Start blank with the palette, choose **Open OWM…** for a local `.owm` file, or select **Value chain…** to review the [delivery strategy example](wardley/README.md). Drag a component to reassess its position. **Save copy…** requires a new `.owm` filename. **Back to Egon** returns to the unchanged story. While the map is open, native Open and Save target the map and the first close request returns to the story. Save separately before quitting. Maps have no automatic recovery or MCP commands yet.
+
 ## Neovim and local control
 
 The macOS app includes a [local MCP server](MCP.md) for inspecting and controlling a preview from an agent.
@@ -64,6 +68,7 @@ Install Node.js 24, Chrome, Xcode Command Line Tools, stable Rust with Clippy an
 cargo install tauri-cli --version '^2' --locked
 npm ci
 npm --prefix desktop/layout ci
+npm --prefix desktop/wardley ci
 npm --prefix desktop run dev
 ```
 

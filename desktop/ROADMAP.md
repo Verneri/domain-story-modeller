@@ -1,5 +1,7 @@
 # Desktop roadmap
 
+- [x] Open a separate [Wardley workspace](wardley/README.md) with native OWM copies and manual assessment of a sample value chain.
+- [ ] Review an ESDM-LinkML projection with evidence for each proposed dependency and separate assessment revisions.
 - [x] Isolated Tauri shell and local verification commands.
 - [x] Add a [macOS release script](README.md#macos-release) and custom desktop icon.
 - [x] Exercise a synthetic EGN file drop, rendering, snapshot reimport, dirty state and autosave recovery in a private WebView.

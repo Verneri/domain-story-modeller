@@ -20,7 +20,7 @@ function smoke(fixture) {
     }),
   );
 
-  window.runEditorSmokeTest = (editor, documents, rpc) => {
+  window.runEditorSmokeTest = (editor, documents, rpc, workspace) => {
     setTimeout(async () => {
       try {
         if (sessionStorage.getItem("recover")) {
@@ -37,6 +37,20 @@ function smoke(fixture) {
           const call = async (method, params = {}) =>
             (await rpc.reply({ method, params })).result;
           const recovered = JSON.stringify(editor.snapshot());
+          workspace.route("wardley");
+          await waitFor(
+            () => document.querySelector("#dsm-wardley[data-ready]"),
+            "Wardley Map startup",
+          );
+          workspace.route("close");
+          await waitFor(
+            () => !document.querySelector("#dsm-wardley"),
+            "Wardley Map close",
+          );
+          check(
+            JSON.stringify(editor.snapshot()) === recovered,
+            "Wardley changed the story",
+          );
           const drafts = () =>
             JSON.parse(localStorage.getItem("autosaveDrafts"));
           const persisted = JSON.stringify(drafts()[0]);

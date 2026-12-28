@@ -1,3 +1,4 @@
+import { wardleyWorkspace } from './wardley';
 import { AutosaveService } from 'src/app/tools/autosave/services/autosave.service';
 import { EditorRpc, type RpcRequest } from './rpc';
 import { APP_BOOTSTRAP_LISTENER, effect, inject, NgZone } from '@angular/core';
@@ -21,6 +22,7 @@ interface Host extends Window {
     editor: EditorAdapter,
     documents: Documents,
     rpc: EditorRpc,
+    workspace: ReturnType<typeof wardleyWorkspace>,
   ) => void;
   __TAURI__?: {
     core: { invoke: Invoke };
@@ -64,7 +66,10 @@ appConfig.providers.push(
         style.textContent =
           '#canvas .desktop-pin .djs-visual { outline: 3px dashed #00867e; outline-offset: 5px; }';
         document.head.append(style);
-        const run = (action: Action) =>
+        const workspace = wardleyWorkspace(tauri.core.invoke);
+        const run = (action: Action | 'wardley') =>
+          workspace.route(action) ||
+          action === 'wardley' ||
           zone.run(() =>
             documents
               .run(action, tauri.core.invoke)
@@ -90,7 +95,7 @@ appConfig.providers.push(
           },
           true,
         );
-        await tauri.event.listen(
+        await tauri.event.listen<Action | 'wardley'>(
           'document-action',
           ({ payload }) => void run(payload),
         );
@@ -104,7 +109,7 @@ appConfig.providers.push(
           });
         });
         await tauri.core.invoke('documents_ready');
-        host.runEditorSmokeTest?.(editor, documents, rpc);
+        host.runEditorSmokeTest?.(editor, documents, rpc, workspace);
       };
     },
   },

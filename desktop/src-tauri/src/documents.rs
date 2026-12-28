@@ -116,6 +116,42 @@ async fn choose(_files: &Mutex<Documents>, name: Option<String>, layout: bool) -
     file.map(|f| f.path().to_owned())
 }
 
+fn check_wardley(path: &Path) -> Result<(), String> {
+    if path.extension().and_then(|s| s.to_str()) != Some("owm") {
+        return Err("Choose a filename ending in .owm".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_wardley() -> Result<Option<(String, String)>, String> {
+    let Some(file) = AsyncFileDialog::new()
+        .add_filter("Wardley Map", &["owm"])
+        .pick_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    check_wardley(file.path())?;
+    let text = fs::read_to_string(file.path()).map_err(|e| e.to_string())?;
+    Ok(Some((file.file_name(), text)))
+}
+
+#[tauri::command]
+pub async fn save_wardley(contents: String) -> Result<bool, String> {
+    let Some(file) = AsyncFileDialog::new()
+        .add_filter("Wardley Map", &["owm"])
+        .set_file_name("strategy.owm")
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    check_wardley(file.path())?;
+    new_copy(file.path(), &contents)?;
+    Ok(true)
+}
+
 #[tauri::command]
 pub async fn open_esdm() -> Result<Option<(String, String)>, String> {
     let Some(file) = AsyncFileDialog::new()
@@ -147,13 +183,17 @@ fn write_esdm_copy(path: &Path, contents: &str) -> Result<(), String> {
     {
         return Err("Choose a filename ending in .esdm.yaml".into());
     }
+    new_copy(path, contents)
+}
+
+fn new_copy(path: &Path, contents: &str) -> Result<(), String> {
     let mut temp = NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))
         .map_err(|e| e.to_string())?;
     temp.write_all(contents.as_bytes())
         .map_err(|e| e.to_string())?;
     temp.as_file().sync_all().map_err(|e| e.to_string())?;
     temp.persist_noclobber(path)
-        .map_err(|e| format!("Choose a new file for the ESDM copy: {e}"))?;
+        .map_err(|e| format!("Choose a new file for the copy: {e}"))?;
     Ok(())
 }
 
@@ -300,6 +340,18 @@ pub async fn confirm_changes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wardley_copies_are_separate_and_never_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("strategy.owm");
+        check_wardley(&path).unwrap();
+        assert!(check_wardley(Path::new("source.esdm.yaml")).is_err());
+        assert!(check_path(&path).is_err());
+        new_copy(&path, "title Strategy").unwrap();
+        assert!(new_copy(&path, "title Changed").is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), "title Strategy");
+    }
+
     #[test]
     fn yaml_exports_require_a_new_file() {
         let dir = tempfile::tempdir().unwrap();

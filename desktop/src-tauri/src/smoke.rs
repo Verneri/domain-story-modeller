@@ -7,7 +7,7 @@ pub fn run(builder: WebviewWindowBuilder<'_, Wry, App>) -> tauri::Result<()> {
     let timeout = if rpc || fixtures.is_some() || yaml.is_some() {
         90
     } else {
-        30
+        60
     };
     let script = if rpc {
         include_str!("../../nvim/editor-smoke.js").to_owned()

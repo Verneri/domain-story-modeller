@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'"
+  />
+  <title>Wardley Map</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      height: 100vh;
+      color: #173446;
+      font: 14px/1.45 system-ui;
+      background: white;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 12px 18px;
+      border-bottom: 1px solid #d6e0e4;
+    }
+    header strong {
+      margin-right: 12px;
+      font-size: 18px;
+    }
+    header button,
+    dialog button {
+      padding: 7px 12px;
+      border: 1px solid #c8d4dc;
+      border-radius: 7px;
+      background: white;
+      cursor: pointer;
+      color: inherit;
+      font: inherit;
+    }
+    header button:hover,
+    dialog button:hover {
+      background: #edf5fa;
+    }
+    button.primary {
+      color: white;
+      background: #06665f;
+      border-color: #06665f;
+    }
+    button.primary:hover {
+      background: #034e49;
+    }
+    output {
+      flex: 1;
+      min-width: 100px;
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+    #map {
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+    dialog {
+      border: none;
+      border-radius: 14px;
+      max-width: min(810px, 94vw);
+      padding: 24px;
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #0b283a77;
+    }
+    h2 {
+      margin: 0;
+    }
+    form footer {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th,
+    td {
+      text-align: left;
+      padding: 6px;
+      border-bottom: 1px solid #dde7ea;
+    }
+    td small {
+      display: block;
+      color: #546a75;
+    }
+    input {
+      width: 82px;
+      padding: 5px;
+      font: inherit;
+      border: 1px solid #abbdc5;
+      border-radius: 4px;
+    }
+    #problem {
+      color: #972619;
+    }
+  </style>
+  <body>
+    <header>
+      <strong>Wardley Map</strong> <button id="new">New</button
+      ><button id="open">Open OWM…</button
+      ><button id="draft">Value chain…</button>
+      <output aria-live="polite"></output>
+      <button id="save" class="primary">Save copy…</button
+      ><button id="exit">Back to Egon</button>
+    </header>
+    <div id="map"></div>
+    <dialog id="ratings">
+      <form>
+        <h2>Delivery strategy · hypothesis</h2>
+        <p>
+          Choose positions from 0 to 1. Visibility increases towards the
+          customer. Evolution runs from genesis to commodity. Rate the customer
+          need first. Leave both fields empty to omit a component.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Need and components</th>
+              <th>May depend on</th>
+              <th>Visibility</th>
+              <th>Evolution</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <p>
+          P refers to the supplier-led project story in ESDM-LinkML (a802daa).
+          These proposed links are open to review. Creating a map replaces this
+          view and leaves the story untouched.
+        </p>
+        <div id="problem" role="alert"></div>
+        <footer>
+          <button id="cancel" type="button">Cancel</button
+          ><button class="primary">Create map</button>
+        </footer>
+      </form>
+    </dialog>
+    <dialog id="confirm">
+      <form method="dialog">
+        <h2>Discard unsaved map changes?</h2>
+        <p>Choose Cancel and Save copy to keep this version.</p>
+        <footer>
+          <button value="cancel">Cancel</button
+          ><button value="discard">Discard</button>
+        </footer>
+      </form>
+    </dialog>
+  </body>
+</html>

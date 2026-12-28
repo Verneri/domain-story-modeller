@@ -1,0 +1,16 @@
+{
+  "name": "dsm-wardley",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@miragon/wardley-dsl": "0.12.0",
+    "@miragon/wardley-renderer": "0.20.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.3",
+    "playwright-core": "1.66.1"
+  },
+  "scripts": {
+    "test": "node build.mjs && node smoke.mjs"
+  }
+}

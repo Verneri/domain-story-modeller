@@ -2,6 +2,9 @@
   "name": "domain-story-modeller-desktop",
   "private": true,
   "scripts": {
+    "wardley": "node wardley/build.mjs",
+    "predev": "npm run wardley",
+    "prebuild": "npm run wardley",
     "dev": "cargo tauri dev",
     "check": "prettier --check \"*.ts\" smoke.js && npm --prefix .. run format:check && npm --prefix .. run archlint && cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings",
     "test": "npm --prefix .. test -- --watch=false --browsers=ChromeHeadless && cargo test --manifest-path src-tauri/Cargo.toml --locked",
