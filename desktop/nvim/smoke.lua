@@ -33,15 +33,25 @@ if vim.env.DSM_RECEIVE_SMOKE then
     assert(not result.isError,result.content[1].text)
     assert(vim.json.decode(result.content[1].text).queued)
   end
+  -- A hidden WebView can throttle the simulated review. Wait for the
+  -- actual decision before checking that the receiver protected the buffer.
+  local function decision(accepted)
+    local deadline=vim.uv.hrtime()+10000000000
+    repeat
+      vim.wait(150)
+      local status=request('editor.status',{})
+      if status.proposal==vim.NIL and (status.document~=vim.NIL)==accepted then return status end
+    until vim.uv.hrtime()>=deadline
+    error('Timed out waiting for Egon review')
+  end
   vim.cmd('DstReceive')
   propose()
-  vim.wait(800)
-  assert(request('editor.status',{}).document==vim.NIL and vim.fn.getline(1)=='','reject')
+  decision(false)
+  assert(vim.fn.getline(1)=='','reject')
   vim.api.nvim_buf_set_lines(0,0,-1,false,{'manual'})
   propose()
-  vim.wait(1100)
+  local status=decision(true)
   assert(vim.fn.getline(1)=='manual','overwrote manual text')
-  local status=request('editor.status',{})
   assert(status.reviewIn=='Egon',vim.inspect(status))
   request('story.proposeNew',args,-32005)
   vim.cmd('enew!')

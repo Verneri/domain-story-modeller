@@ -729,7 +729,170 @@ test("first proposal creates standalone YAML and validates the sentence structur
   assert.equal(source.scope.domain, proposal.domain);
   assert.throws(() => draft({ ...proposal, name: "invalid title" }));
   assert.throws(() => draft({ ...proposal, sentences: [] }));
-  assert.throws(() => draft({ ...proposal, sentences: Array(51).fill(proposal.sentences[0]) }));
+  assert.throws(() =>
+    draft({ ...proposal, sentences: Array(51).fill(proposal.sentences[0]) }),
+  );
   edge.from.workObject = "ambiguous";
   assert.throws(() => draft(proposal));
+});
+
+test("reviewed placement separates identical parallel sentences and preserves pins and metadata", async () => {
+  for (const view of ["shared", "occurrences"]) {
+    const text = yaml.replace(
+      "label: prepares",
+      "label: prepares\n        annotation: private",
+    );
+    const first = await importStory(text, view);
+    const baseline = JSON.parse(first.contents).domainStory;
+    const origin = { ...first, text, baseline, view };
+    const identity = first.identity;
+    const [a, b] = identity.sentences.map((s) => s.uuid);
+    const pin = identity.elements.find((e) => e.kind === "object");
+    const pins = new Set([pin.id]);
+    const sentence = first.source.sentences[1];
+    const replace = {
+      op: "replace_sentence",
+      sentenceId: a,
+      sentence: {
+        sequenceNumber: 7,
+        edges: [
+          first.source.sentences[0].edges[1],
+          { ...sentence.edges[0], label: "checks" },
+        ],
+      },
+    };
+    const move = {
+      op: "move_sentence",
+      sentenceId: b,
+      anchor: a,
+      position: "before",
+    };
+    const insert = {
+      op: "insert_sentence",
+      anchor: b,
+      position: "before",
+      sentence,
+    };
+    const batch = (...changes) =>
+      propose(origin, identity, baseline, pins, changes);
+    const result = await batch(move, insert, replace);
+    const accepted = await importStory(result.text, view, {
+      identity,
+      pins,
+      objects: result.objects,
+      order: result.order,
+    });
+    const rows = accepted.identity.sentences;
+    assert.deepEqual(
+      rows.slice(1).map((s) => s.uuid),
+      [b, a],
+    );
+    assert(![a, b].includes(rows[0].uuid));
+    assert.deepEqual(
+      rows.map((s) => s.number),
+      [7, 7, 7],
+    );
+    const last = accepted.source.sentences[2];
+    assert.equal(last.workObjects[0].annotation, "draft");
+    assert.equal(last.edges[1].annotation, "private");
+    assert.equal(last.edges[1].label, "checks");
+    assert(!Object.hasOwn(last.edges[0], "label"));
+    const arrows = (index) =>
+      index.elements.filter((e) => e.kind === "edge").map((e) => e.uuid);
+    const [x, y, z] = arrows(identity);
+    assert.deepEqual(arrows(accepted.identity).slice(1), [z, y, x]);
+    const next = accepted.identity.elements.find((e) => e.uuid === pin.uuid);
+    assert(accepted.pins.has(next.id));
+    const coords = (story, id) => {
+      const { x, y } = story.businessObjects.find((o) => o.id === id);
+      return [x, y];
+    };
+    assert.deepEqual(
+      coords(JSON.parse(accepted.contents).domainStory, next.id),
+      coords(baseline, pin.id),
+    );
+    await assert.rejects(batch({ ...move, anchor: b }), /self/);
+    await assert.rejects(
+      batch({ ...move, anchor: "missing" }),
+      /unknown sentence/,
+    );
+    await assert.rejects(
+      batch(insert, { op: "delete_sentence", sentenceId: b }),
+      /deleted anchor/,
+    );
+    await assert.rejects(
+      batch(replace, { op: "change_label", edge: x, label: "new" }),
+      /replace the same/,
+    );
+    await assert.rejects(
+      batch({
+        ...replace,
+        sentence: { sequenceNumber: 1, edges: [last.edges[0]] },
+      }),
+      /lose edge metadata/,
+    );
+    const changed = await batch({
+      op: "replace_sentence",
+      sentenceId: b,
+      sentence: {
+        sequenceNumber: 13,
+        edges: [{ from: { actor: "buyer" }, to: { actor: "seller" } }],
+      },
+    });
+    const revised = await importStory(changed.text, view, {
+      identity,
+      pins,
+      objects: changed.objects,
+      order: changed.order,
+    });
+    assert.deepEqual(revised.identity.sentences[1], { number: 13, uuid: b });
+    assert(!arrows(revised.identity).includes(z));
+  }
+});
+
+test("repair YAML order 1–10, 13–20, 11–12, 21–22 in one review", async () => {
+  const view = "occurrences";
+  const numbers = Array.from({ length: 22 }, (_, i) => i + 1);
+  const displaced = [...numbers];
+  displaced.splice(18, 0, ...displaced.splice(10, 2));
+  const text = draft({
+    domain: "orders",
+    name: "repair",
+    sentences: displaced.map((sequenceNumber) => ({
+      sequenceNumber,
+      edges: [
+        { from: { actor: "seller" }, to: { actor: "buyer" }, label: "reports" },
+      ],
+    })),
+  });
+  const first = await importStory(text, view);
+  const baseline = JSON.parse(first.contents).domainStory;
+  const { identity } = first;
+  const id = (n) => identity.sentences.find((s) => s.number === n).uuid;
+  const result = await propose(
+    { ...first, text, baseline, view },
+    identity,
+    baseline,
+    new Set(),
+    [11, 12].map((n) => ({
+      op: "move_sentence",
+      sentenceId: id(n),
+      anchor: id(13),
+      position: "before",
+    })),
+  );
+  const next = await importStory(result.text, view, {
+    identity,
+    objects: result.objects,
+    order: result.order,
+    pins: new Set(),
+  });
+  assert.deepEqual(
+    next.identity.sentences,
+    numbers.map((number) => ({ number, uuid: id(number) })),
+  );
+  assert.deepEqual(
+    next.source.sentences,
+    numbers.map((n) => first.source.sentences[displaced.indexOf(n)]),
+  );
 });

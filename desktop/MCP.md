@@ -65,11 +65,14 @@ Use one to fifty sentences. Start in an empty window or with the unchanged draft
 
 ## Propose semantic changes
 
-Use **File → Import ESDM YAML** in Egon or run `:DstPreview` on a standalone ESDM YAML buffer. Call `dsm_status` and `dsm_inspect`. The `reviewIn` field identifies the review surface. Use the current document handle and the returned UUIDs. The five individual tools each submit one proposal. Use `dsm_propose_changes` for several operations in one review.
+Use **File → Import ESDM YAML** in Egon or run `:DstPreview` on a standalone ESDM YAML buffer. Call `dsm_status` and `dsm_inspect`. The `reviewIn` field identifies the review surface. Use the current document handle and the returned UUIDs. The eight individual tools each submit one proposal. Use `dsm_propose_changes` for several operations in one review.
 
 | Tool | Arguments in addition to document |
 | --- | --- |
 | `dsm_add_sentence` | sentence containing sequenceNumber and edges with from, to and optional label |
+| `dsm_replace_sentence` | sentenceId UUID and complete sentence. Keeps the sentence UUID and its place |
+| `dsm_insert_sentence` | anchor sentence UUID, position (`before` or `after`) and complete sentence. Creates a fresh UUID |
+| `dsm_move_sentence` | sentenceId UUID, anchor sentence UUID and position (`before` or `after`) |
 | `dsm_rename_actor` | actor UUID and new name |
 | `dsm_change_label` | edge UUID and label. An empty string clears an existing label |
 | `dsm_reconnect` | edge UUID, side (`from` or `to`) and destination node UUID |
@@ -91,7 +94,11 @@ Example arguments for a batch follow. Replace placeholders with values from one 
 }
 ```
 
-All existing targets refer to the inspected version. Added sentences use final actor names and are appended in request order. The server validates the batch on a copy, including scope and pin matching. Only one pending proposal is allowed per preview. Use `:DstReview` in Neovim, then `:DstApply` or `:DstReject`. The proposal remains pending during review. Either the YAML or the diff buffer can apply or reject it. Closing the split without deciding leaves it available for another review. Refreshing the source invalidates it. A changed diagram prevents acceptance. No MCP tool can approve the diff or save the source. For a preview opened with `dsm_open` by this MCP session, the tools instead return a dry run with candidate YAML and `queued: false`.
+All existing targets refer to the inspected version. Use final actor names for new and replacement edges. Supply the complete edge list and a positive sequenceNumber. Omitting a label removes it. Replacement retains sentence metadata and existing work object declarations. Matching edges keep their UUIDs and annotations. Matching uses exact endpoints and label first, then unambiguous endpoint pairs. Ambiguous changes that would drop edge metadata are rejected. Use `dsm_reconnect` for a targeted endpoint edit. Submit edge edits and a replacement of the same sentence in separate reviews.
+
+Placement changes YAML order. Replay still uses sequenceNumber, which can be shared by parallel sentences. Only an explicit replacement can change an existing number. Operations run in request order with each placement immediately next to its anchor. To put 11 and 12 back before 13, move 11 before 13 and then move 12 before 13. Repeated insertions **after** the same anchor place the last insertion closest to it. Only `add_sentence` always appends. Refresh the document handle and inspect again after approval. UUID tracking applies to the approved edit in the current view. An independent YAML reimport still relies on matching.
+
+The server validates the batch on a copy, including scope and pin matching. Only one pending proposal is allowed per preview. Use `:DstReview` in Neovim, then `:DstApply` or `:DstReject`. The proposal remains pending during review. Either the YAML or the diff buffer can apply or reject it. Closing the split without deciding leaves it available for another review. Refreshing the source invalidates it. A changed diagram prevents acceptance. No MCP tool can approve the diff or save the source. For a preview opened with `dsm_open` by this MCP session, the tools instead return a dry run with candidate YAML and `queued: false`.
 
 ## Withdraw a proposal
 
@@ -114,7 +121,7 @@ For desktop imports a dialog shows changed fields with one-based list positions 
 
 ## Access from ChatGPT
 
-Use `--mcp-proposals` for two read tools, seven proposal tools and withdrawal. This mode cannot open a document, control layout, approve proposals or write files. After changing modes restart the tunnel client and refresh the custom MCP server in ChatGPT. Restart the GUI after installing a new version, then start Local JSON-RPC. Authorized callers can inspect ESDM imports while this is enabled.
+Use `--mcp-proposals` for two read tools, ten proposal tools and withdrawal. This mode cannot open a document, control layout, approve proposals or write files. After changing modes restart the tunnel client and refresh the custom MCP server in ChatGPT. Restart the GUI after installing a new version, then start Local JSON-RPC. Authorized callers can inspect ESDM imports while this is enabled.
 
 
 Use `--mcp-read-only` in place of `--mcp` to expose only `dsm_status` and `dsm_inspect`. This still shares the current preview's content with authorized callers. Use a private workspace and stop Local JSON-RPC when done.
@@ -131,7 +138,7 @@ Run `TUNNEL_CLIENT=/path/to/tunnel-client node desktop/tunnel-smoke.mjs` from th
 
 ## Local checks
 
-After a debug build run `npm --prefix desktop run smoke:mcp`. The [test](mcp-smoke.mjs) starts a separate stdio process, drives a hidden editor with a temporary session directory and checks the fifteen-tool catalog and exercises the existing preview tools. Run `DSM_RECEIVE_SMOKE=1 npm --prefix desktop run smoke:rpc` to exercise new story proposals with Neovim. To check the packaged server against the same hidden editor, set `DSM_MCP_BINARY` to the installed executable path above.
+After a debug build run `npm --prefix desktop run smoke:mcp`. The [test](mcp-smoke.mjs) starts a separate stdio process, drives a hidden editor with a temporary session directory and checks the eighteen-tool catalog and exercises the existing preview tools. Run `DSM_RECEIVE_SMOKE=1 npm --prefix desktop run smoke:rpc` to exercise new story proposals with Neovim. To check the packaged server against the same hidden editor, set `DSM_MCP_BINARY` to the installed executable path above.
 
 ## Codex modelling experiment
 

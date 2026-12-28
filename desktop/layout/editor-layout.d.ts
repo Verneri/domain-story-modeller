@@ -18,6 +18,11 @@ export class EditorLayout {
   ): Promise<string>;
 }
 
+export interface ReviewedEdit {
+  objects: unknown[];
+  order: ({ uuid: string; edges: (string | null)[] } | null)[];
+}
+
 export function importEsdm(
   text: string,
   view: 'shared' | 'occurrences',
@@ -25,6 +30,7 @@ export function importEsdm(
     identity?: IdentityIndex;
     source: unknown;
     objects: unknown[];
+    order?: ReviewedEdit['order'];
     pins: Set<string>;
   },
 ): Promise<{
@@ -56,6 +62,6 @@ export function proposeChanges(
   current: unknown,
   pins: Set<string>,
   changes: unknown,
-): Promise<{ text: string; objects: unknown[]; source: unknown; sentences: number }>;
+): Promise<ReviewedEdit & { text: string; source: unknown; sentences: number }>;
 
 export function draftStory(params: Record<string, unknown>): Promise<string>;

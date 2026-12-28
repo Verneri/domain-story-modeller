@@ -1,5 +1,6 @@
 import {
   EditorLayout,
+  type ReviewedEdit,
   importEsdm,
   exportEsdm,
   type ImportedStory,
@@ -135,7 +136,7 @@ export class Documents {
     }
   }
 
-  async applyProposal(text: string, objects: unknown[]) {
+  async applyProposal(text: string, edit: ReviewedEdit) {
     const origin = this.changes.origin;
     if (!origin || this.busy) throw Error('Editor unavailable');
     this.busy = true;
@@ -147,7 +148,7 @@ export class Documents {
         this.serialize(),
         this.changes.generation,
         true,
-        objects,
+        edit,
       );
       this.onDesktopImport?.();
     } finally {
@@ -268,7 +269,7 @@ export class Documents {
     text: string,
     view: 'occurrences' | 'shared',
     incremental = false,
-    reviewedObjects?: unknown[],
+    edit?: ReviewedEdit,
   ) {
     if (this.busy) throw Error('Editor busy');
     this.busy = true;
@@ -280,7 +281,7 @@ export class Documents {
         this.serialize(),
         this.changes.generation,
         incremental,
-        reviewedObjects,
+        edit,
       );
     } finally {
       this.busy = false;
@@ -294,15 +295,16 @@ export class Documents {
     before: string,
     generation: number,
     incremental = false,
-    reviewedObjects?: unknown[],
+    edit?: ReviewedEdit,
   ) {
     const previous =
       incremental && this.changes.origin
         ? {
             identity: this.changes.layout.identity,
             source: this.changes.origin.source,
+            order: edit?.order,
             objects:
-              reviewedObjects ?? JSON.parse(before).domainStory.businessObjects,
+              edit?.objects ?? JSON.parse(before).domainStory.businessObjects,
             pins: this.changes.layout.pins,
           }
         : undefined;

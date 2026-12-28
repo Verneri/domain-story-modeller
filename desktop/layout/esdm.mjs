@@ -154,7 +154,7 @@ export async function importStory(text, view, previous) {
           previous.objects,
         );
     if (old.scope === identity.scope) {
-      const match = reconcile(old, identity);
+      const match = reconcile(old, identity, previous.order);
       identity = match.index;
       links = match.links;
     } else links = new Map();

@@ -201,7 +201,44 @@ sentences:
             "applied sentence",
           );
           check(!(await call("story.propose", params)), "stale handle");
+          const [a, b] = (
+            await call("story.inspect", { document: updated.document })
+          ).sentences;
+          const addition = params.changes[0];
           params.document = updated.document;
+          params.changes = [
+            {
+              op: "move_sentence",
+              sentenceId: b.uuid,
+              anchor: a.uuid,
+              position: "before",
+            },
+            {
+              op: "replace_sentence",
+              sentenceId: b.uuid,
+              sentence: { ...addition.sentence, sequenceNumber: 7 },
+            },
+            {
+              op: "insert_sentence",
+              anchor: b.uuid,
+              position: "after",
+              sentence: addition.sentence,
+            },
+          ];
+          await propose();
+          document.querySelector("#dsm-review [value=apply]").click();
+          await waitFor(() => !documents.isBusy, "move pending");
+          params.document = (await call("editor.status")).document;
+          const reordered = (
+            await call("story.inspect", { document: params.document })
+          ).sentences;
+          check(
+            reordered.length === 3 &&
+              reordered[0].uuid === b.uuid &&
+              reordered[2].uuid === a.uuid,
+            "sentence identities",
+          );
+          params.changes = [addition];
           params.changes[0].sentence.sequenceNumber = 3;
           params.changes[0].sentence.edges[0].to.workObject = "kuitti";
           await propose();
@@ -210,7 +247,7 @@ sentences:
           await waitFor(() => !documents.isBusy, "conflict check");
           check(
             editor.title() === "Local edit" &&
-              (await call("editor.status")).document === updated.document,
+              (await call("editor.status")).document === params.document,
             "stale proposal overwrote manual changes",
           );
           document.title = "SMOKE: passed";

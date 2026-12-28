@@ -29,6 +29,7 @@
 - [x] Review and apply semantic edits to a standalone Neovim YAML buffer with conflict detection and undo.
 - [x] Recover live preview after temporary RPC and YAML errors, show pending reviews and allow decisions from either review buffer.
 - [x] Propose UUID-targeted semantic changes over MCP and accept or reject them through Neovim.
+- [x] Replace, insert and move sentences by UUID through reviewed MCP proposals in Egon and Neovim. Keep YAML order separate from replay numbering.
 - [x] Withdraw a pending proposal with its private receipt, including during local review.
 - [x] Review MCP proposals on desktop ESDM imports in Egon and restrict the tunnel to inspection and proposals.
 - [x] Propose the first story without a file or Neovim, including after automatic draft recovery, and transfer accepted YAML into an empty Neovim buffer.

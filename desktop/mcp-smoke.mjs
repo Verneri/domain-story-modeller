@@ -55,7 +55,7 @@ try {
   assert.equal(init.protocolVersion, "2025-11-25");
   send({ method: "notifications/initialized" });
   await request("ping");
-  assert.equal((await request("tools/list")).tools.length, 15);
+  assert.equal((await request("tools/list")).tools.length, 18);
   assert.equal((await tool("dsm_status")).document, null);
   const text = `apiVersion: schema.esdm.io/domain-storytelling/v1
 kind: domain-story
@@ -93,6 +93,17 @@ sentences:
     ],
   };
   for (const [name, args, word] of [
+    ["dsm_replace_sentence", { sentenceId, sentence }, "returns"],
+    [
+      "dsm_insert_sentence",
+      { anchor: sentenceId, position: "after", sentence },
+      "returns",
+    ],
+    [
+      "dsm_move_sentence",
+      { sentenceId, anchor: story.sentences[0].uuid, position: "before" },
+      "prepares",
+    ],
     ["dsm_add_sentence", { sentence }, "returns"],
     ["dsm_change_label", { edge, label: "verifies" }, "verifies"],
     ["dsm_rename_actor", { actor, name: "seller" }, "seller"],
@@ -114,7 +125,15 @@ sentences:
     assert(proposal.text.includes(word));
     if (name === "dsm_reconnect")
       assert.equal(proposal.text.match(/actor: reviewer/g).length, 1);
-    if (args.sentenceId || args.changes)
+    if (name === "dsm_move_sentence")
+      assert(
+        proposal.text.indexOf("prepares") < proposal.text.indexOf("reads"),
+      );
+    if (
+      name === "dsm_delete_sentence" ||
+      name === "dsm_replace_sentence" ||
+      args.changes
+    )
       assert(!proposal.text.includes("prepares"));
   }
   await tool("dsm_change_label", { document, edge: actor, label: "bad" }, true);
@@ -135,7 +154,7 @@ sentences:
   await tool("dsm_layout", { document: next.document });
   assert.equal((await tool("dsm_status")).document, next.document);
   console.log(
-    "MCP stdio, fifteen editor tools and stale preview checks passed",
+    "MCP stdio, eighteen editor tools and stale preview checks passed",
   );
 } finally {
   server.stdin.end();

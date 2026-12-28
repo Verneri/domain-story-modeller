@@ -4,6 +4,7 @@ import { inject, Injectable } from '@angular/core';
 import { ModelerService } from 'src/app/tools/modeler/services/modeler.service';
 import {
   draftStory,
+  type ReviewedEdit,
   importEsdm,
   exportEsdm,
   proposeChanges,
@@ -89,7 +90,7 @@ export class EditorRpc {
       id: string;
       snapshot: string;
       text: string;
-      objects: unknown[];
+      edit: ReviewedEdit;
     };
     review?: {
       claim?: string;
@@ -97,7 +98,7 @@ export class EditorRpc {
       snapshot: string;
       text: string;
       refresh: boolean;
-      objects?: unknown[];
+      edit?: ReviewedEdit;
     };
   };
 
@@ -423,7 +424,7 @@ export class EditorRpc {
         text,
         view,
         incremental,
-        reviewed ? review?.objects : undefined,
+        reviewed ? review?.edit : undefined,
       );
       this.mark(active?.proposal?.id, reviewed ? 'accepted' : 'stale');
       const id = crypto.randomUUID();
@@ -506,10 +507,7 @@ export class EditorRpc {
             try {
               if (!unchanged())
                 throw Error('Diagram changed. Request a fresh proposal.');
-              await this.documents.applyProposal(
-                candidate.text,
-                candidate.objects,
-              );
+              await this.documents.applyProposal(candidate.text, candidate);
               this.mark(id, 'accepted');
               this.messages.open(
                 'Proposal applied. Export YAML to keep your changes.',
@@ -528,7 +526,7 @@ export class EditorRpc {
         id,
         snapshot,
         text: candidate.text,
-        objects: candidate.objects,
+        edit: { objects: candidate.objects, order: candidate.order },
       };
       return {
         document: active.id,
@@ -601,7 +599,7 @@ export class EditorRpc {
         snapshot,
         text,
         refresh,
-        objects: proposal?.objects,
+        edit: proposal?.edit,
       };
       return {
         document: active.id,

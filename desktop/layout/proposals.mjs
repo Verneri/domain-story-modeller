@@ -32,6 +32,64 @@ function sentence(value) {
   return value;
 }
 
+// Keep existing YAML nodes (including annotations and comments) when
+// correspondence is clear. Never guess which annotated edge was removed.
+function replaceEdges(doc, node, old, next, ids) {
+  const endpoints = (e) => JSON.stringify([e.from, e.to]);
+  const exact = (e) => JSON.stringify([endpoints(e), e.label]);
+  const matched = new Map(),
+    used = new Set();
+  for (const key of [exact, endpoints]) {
+    const groups = new Map();
+    function group(edge) {
+      const k = key(edge);
+      if (!groups.has(k)) groups.set(k, { before: [], after: [] });
+      return groups.get(k);
+    }
+    old.forEach((e, i) => {
+      if (!used.has(i)) group(e).before.push(i);
+    });
+    next.forEach((e, i) => {
+      if (!matched.has(i)) group(e).after.push(i);
+    });
+    for (const { before, after } of groups.values()) {
+      if (
+        before.length !== after.length ||
+        (key !== exact && before.length !== 1)
+      )
+        continue;
+      after.forEach((j, i) => {
+        matched.set(j, before[i]);
+        used.add(before[i]);
+      });
+    }
+  }
+  for (const [i, edge] of old.entries()) {
+    check(
+      used.has(i) ||
+        Object.keys(edge).every((k) => ["from", "to", "label"].includes(k)),
+      "replacement would lose edge metadata; edit this edge by UUID instead",
+    );
+  }
+  const seq = node.get("edges");
+  const kept = [];
+  seq.items = next.map((edge, j) => {
+    const i = matched.get(j);
+    kept.push(i === undefined ? null : ids[i]);
+    if (i === undefined) return doc.createNode(edge);
+    const item = seq.items[i];
+    if (Object.hasOwn(edge, "label")) item.set("label", edge.label);
+    else item.delete("label");
+    if (Object.hasOwn(edge, "label")) old[i].label = edge.label;
+    else delete old[i].label;
+    return item;
+  });
+  return {
+    edges: next.map((edge, j) => (matched.has(j) ? old[matched.get(j)] : edge)),
+    ids: kept,
+  };
+}
+
 // All UUIDs refer to the same original snapshot. Keep edits detached from
 // diagram-js until the user has reviewed and accepted the entire proposal.
 export async function propose(origin, identity, current, pins, changes) {
@@ -42,10 +100,17 @@ export async function propose(origin, identity, current, pins, changes) {
   const edited = structuredClone(current);
   const elements = new Map(edited.businessObjects.map((o) => [o.id, o]));
   const byUuid = new Map(identity.elements.map((e) => [e.uuid, e]));
-  const added = [],
+  const placements = [],
+    replacements = new Map(),
+    moved = new Set(),
+    indices = new Map(identity.sentences.map((s, i) => [s.uuid, i])),
     deleted = new Set(),
     touched = new Set(),
     writes = new Set();
+  function index(uuid) {
+    check(indices.has(uuid), "unknown sentence UUID");
+    return indices.get(uuid);
+  }
   function target(uuid, kind, field) {
     const item = byUuid.get(uuid);
     check(
@@ -95,34 +160,122 @@ export async function propose(origin, identity, current, pins, changes) {
       }
       case "delete_sentence": {
         fields(op, ["op", "sentenceId"]);
-        const i = identity.sentences.findIndex((s) => s.uuid === op.sentenceId);
+        const i = index(op.sentenceId);
         check(i >= 0 && !deleted.has(i), "unknown or duplicate sentence UUID");
         deleted.add(i);
         break;
       }
       case "add_sentence":
         fields(op, ["op", "sentence"]);
-        added.push(sentence(op.sentence));
+        placements.push({ value: sentence(op.sentence) });
         break;
+      case "replace_sentence": {
+        fields(op, ["op", "sentenceId", "sentence"]);
+        const i = index(op.sentenceId);
+        check(!replacements.has(i), "duplicate sentence replacement");
+        replacements.set(i, sentence(op.sentence));
+        break;
+      }
+      case "insert_sentence":
+      case "move_sentence": {
+        const move = op.op === "move_sentence";
+        fields(op, [
+          "op",
+          move ? "sentenceId" : "sentence",
+          "anchor",
+          "position",
+        ]);
+        const anchor = index(op.anchor);
+        check(
+          ["before", "after"].includes(op.position),
+          "choose before or after",
+        );
+        if (move) {
+          const i = index(op.sentenceId);
+          check(i !== anchor && !moved.has(i), "self or duplicate move");
+          moved.add(i);
+          placements.push({ i, anchor, position: op.position });
+        } else
+          placements.push({
+            value: sentence(op.sentence),
+            anchor,
+            position: op.position,
+          });
+        break;
+      }
       default:
         throw Error("Unsupported proposal operation");
     }
   }
   for (const i of deleted)
-    check(!touched.has(i), "cannot edit a deleted sentence");
+    check(
+      !touched.has(i) && !moved.has(i) && !replacements.has(i),
+      "cannot edit a deleted sentence",
+    );
+  for (const i of replacements.keys())
+    check(!touched.has(i), "cannot edit edges and replace the same sentence");
   const exported = exportStory(origin, edited);
   const doc = parseDocument(exported);
   const expected = doc.toJS({ maxAliasCount: 0 });
-  for (const i of [...deleted].sort((a, b) => b - a)) {
-    doc.deleteIn(["sentences", i]);
-    expected.sentences.splice(i, 1);
+  const sequence = doc.get("sentences");
+  const edgeIds = identity.sentences.map(() => []);
+  for (const item of identity.elements) {
+    if (item.kind !== "edge") continue;
+    const path = origin.trace.get(item.id)?.[0]?.path;
+    const n = path?.match(/\/edges\/(\d+)$/);
+    check(n, "missing edge trace");
+    edgeIds[item.sentence][Number(n[1])] = item.uuid;
   }
-  for (const item of added) {
-    doc.addIn(["sentences"], doc.createNode(item));
-    expected.sentences.push(item);
+  const rows = expected.sentences
+    .map((value, i) => {
+      const node = sequence.items[i];
+      let edges = edgeIds[i];
+      const replacement = replacements.get(i);
+      if (replacement) {
+        const update = replaceEdges(
+          doc,
+          node,
+          value.edges,
+          replacement.edges,
+          edges,
+        );
+        edges = update.ids;
+        value.edges = update.edges;
+        value.sequenceNumber = replacement.sequenceNumber;
+        node.set("sequenceNumber", replacement.sequenceNumber);
+      }
+      return {
+        i,
+        node,
+        value,
+        identity: { uuid: identity.sentences[i].uuid, edges },
+      };
+    })
+    .filter((row) => !deleted.has(row.i));
+  // Anchors always refer to the inspected version. Apply placements in
+  // request order, resolving each anchor after the preceding move.
+  for (const { i, anchor, position, value } of placements) {
+    check(!deleted.has(anchor), "deleted anchor");
+    const row = value
+      ? { node: doc.createNode(value), value, identity: null }
+      : rows.splice(
+          rows.findIndex((r) => r.i === i),
+          1,
+        )[0];
+    const at =
+      anchor === undefined
+        ? rows.length
+        : rows.findIndex((r) => r.i === anchor) +
+          (position === "after" ? 1 : 0);
+    rows.splice(at, 0, row);
   }
+  const order = rows.map((r) => r.identity);
+  sequence.items = rows.map((r) => r.node);
+  expected.sentences = rows.map((r) => r.value);
   const text =
-    added.length || deleted.size ? doc.toString({ lineWidth: 0 }) : exported;
+    placements.length || replacements.size || deleted.size
+      ? doc.toString({ lineWidth: 0 })
+      : exported;
   check(
     JSON.stringify(project(text, origin.view).source) ===
       JSON.stringify(expected),
@@ -141,14 +294,24 @@ export async function propose(origin, identity, current, pins, changes) {
   const preview = await importStory(text, origin.view, {
     identity,
     objects,
+    order,
     pins,
   });
-  return { text, objects, source: expected, sentences: preview.sentences.length };
+  return {
+    text,
+    objects,
+    order,
+    source: expected,
+    sentences: preview.sentences.length,
+  };
 }
 
 // Build the first document from the same constrained sentence format as edits.
 export function draft({ domain, name, sentences }) {
-  check(Array.isArray(sentences) && sentences.length > 0 && sentences.length <= 50, "expected 1–50 sentences");
+  check(
+    Array.isArray(sentences) && sentences.length > 0 && sentences.length <= 50,
+    "expected 1–50 sentences",
+  );
   const text = stringify({
     apiVersion: "schema.esdm.io/domain-storytelling/v1",
     kind: "domain-story",

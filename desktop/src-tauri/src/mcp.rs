@@ -150,6 +150,9 @@ fn tools() -> Vec<Tool> {
         ("dsm_layout","story.layout","Rearrange the preview respecting pinned nodes. Undoable.",doc,&[]),
         ("dsm_withdraw_proposal","story.withdraw","Withdraw only your pending proposal using document, proposal and private withdrawalKey from its queued response. Use document new for a first story. Never share the key. An accepted edit cannot be undone.", &["document","proposal","withdrawalKey"],&[]),
         ("dsm_propose_story","story.proposeNew","Start from scratch in an empty Egon window or over an unchanged automatically restored draft. Propose a new story for local approval. Can launch Egon on Mac. No file or Neovim needed. Use lowercase kebab-case identifiers. Await user approval before inspecting.", &["domain","name","sentences"],&[]),
+        ("dsm_replace_sentence","story.propose","Propose replacing a sentence in place by UUID with explicit sequenceNumber and edges. Retain its identity.", &["document","sentenceId","sentence"],&[]),
+        ("dsm_insert_sentence","story.propose","Propose inserting a new sentence before or after an anchor sentence UUID in YAML order. No renumbering.", &["document","anchor","position","sentence"],&[]),
+        ("dsm_move_sentence","story.propose","Propose moving a sentence before or after another sentence UUID in YAML order. No renumbering.", &["document","sentenceId","anchor","position"],&[]),
         ("dsm_add_sentence","story.propose","Propose appending one ESDM sentence. Local review required in Egon or Neovim. Own MCP previews return a dry run.", &["document","sentence"],&[]),
         ("dsm_rename_actor","story.propose","Propose an actor rename by UUID, including its references.", &["document","actor","name"],&[]),
         ("dsm_change_label","story.propose","Propose changing an edge label by UUID. Empty removes the label.", &["document","edge","label"],&[]),
@@ -164,8 +167,11 @@ fn schema(key: &str) -> Value {
     match key {
         "index" | "version" => json!({"type":"integer","minimum":0,"maximum":9007199254740991u64}),
         "view" => json!({"type":"string","enum":["occurrences","shared"]}),
-        "actor" | "edge" | "node" | "sentenceId" => json!({"type":"string","format":"uuid"}),
+        "actor" | "edge" | "node" | "sentenceId" | "anchor" => {
+            json!({"type":"string","format":"uuid"})
+        }
         "label" => json!({"type":"string"}),
+        "position" => json!({"type":"string","enum":["before","after"]}),
         "side" => json!({"type":"string","enum":["from","to"]}),
         "domain" | "name" => json!({"type":"string","pattern":"^[a-z][a-z0-9-]*$"}),
         "sentences" => {
@@ -220,6 +226,7 @@ impl Tool {
                             v.as_array().is_some_and(|a| (1..=50).contains(&a.len()))
                         }
                         "sentence" => v.is_object(),
+                        "position" => v == "before" || v == "after",
                         "side" => v == "from" || v == "to",
                         "label" => v.is_string(),
                         _ => v.as_str().is_some_and(|s| !s.is_empty()),
@@ -422,7 +429,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-            15
+            18
         );
         for (name, args) in [
             ("dsm_status", json!({"token":"secret"})),

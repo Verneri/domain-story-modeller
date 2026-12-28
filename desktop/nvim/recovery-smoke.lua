@@ -233,6 +233,20 @@ review()
 vim.cmd('DstApply')
 wait('diff apply after reconnect',function() return synced() and state().sentences==2 end)
 assert(source():find('notice'))
+local prior=state().document
+local before=request('story.inspect',{document=prior}).sentences
+local a,b=before[1].uuid,before[2].uuid
+assert(request('story.propose',{document=prior,changes={
+  {op='move_sentence',sentenceId=b,anchor=a,position='before'},
+  {op='replace_sentence',sentenceId=b,sentence={sequenceNumber=1,edges={{from={actor='reader'},to={workObject='letter'},label='writes'}}}}
+}}).queued)
+wait('pending move',pending)
+review()
+vim.cmd('DstApply')
+wait('apply move',function() return synced() and state().document~=prior end)
+local after=request('story.inspect',{document=state().document}).sentences
+assert(after[1].uuid==b and after[2].uuid==a and after[1].number==1)
+assert(source():find('writes') < source():find('borrows'))
 vim.cmd('DstPreviewStop')
 assert(dst.status()=='Stopped')
 print('Recovery passed: 10 focus cycles, persistent review, both buffers, conflicts, invalid YAML and RPC restart')

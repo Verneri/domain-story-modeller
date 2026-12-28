@@ -113,7 +113,7 @@ function pair(old, fresh, keys) {
   return matches;
 }
 
-export function reconcile(previous, current) {
+export function reconcile(previous, current, order) {
   if (previous?.scope !== current?.scope)
     throw Error("No matching story and view in this layout");
   const old = validate(previous),
@@ -134,15 +134,45 @@ export function reconcile(previous, current) {
     for (const s of result) s.edges.sort();
     return result;
   }
-  const sentences = pair(groups(previous, old), groups(current, fresh), [
-    (s) => s.uuid,
-    (s) => [s.number, s.edges],
-    (s) => (s.edges.length ? s.edges : s.uuid),
-    (s) =>
-      s.edges.length ? [s.number, s.edges.map(([a, b]) => [a, b])] : s.uuid,
-  ]);
-  for (const [a, b] of sentences) index.sentences[b.i].uuid = a.uuid;
-
+  // Reviewed proposals carry explicit provenance even for identical parallel sentences.
+  if (order) {
+    const prior = new Set(previous.sentences.map((s) => s.uuid));
+    const edges = new Map(
+      previous.elements
+        .filter((e) => e.kind === "edge")
+        .map((e) => [e.uuid, previous.sentences[e.sentence].uuid]),
+    );
+    const counts = order.map(() => 0);
+    const invalid = () => {
+      throw Error("Invalid proposal identity mapping");
+    };
+    if (order.length !== index.sentences.length) invalid();
+    order.forEach((row, i) => {
+      if (!row) return;
+      if (!prior.delete(row.uuid)) invalid();
+      index.sentences[i].uuid = row.uuid;
+    });
+    for (const e of index.elements) {
+      if (e.kind !== "edge") continue;
+      const row = order[e.sentence];
+      if (!row) continue;
+      const uuid = row.edges[counts[e.sentence]++];
+      if (uuid === null) continue;
+      if (edges.get(uuid) !== row.uuid) invalid();
+      e.uuid = uuid;
+    }
+    if (order.some((row, i) => row && row.edges.length !== counts[i]))
+      invalid();
+  } else {
+    const sentences = pair(groups(previous, old), groups(current, fresh), [
+      (s) => s.uuid,
+      (s) => [s.number, s.edges],
+      (s) => (s.edges.length ? s.edges : s.uuid),
+      (s) =>
+        s.edges.length ? [s.number, s.edges.map(([a, b]) => [a, b])] : s.uuid,
+    ]);
+    for (const [a, b] of sentences) index.sentences[b.i].uuid = a.uuid;
+  }
   function descriptors(data, byId) {
     const node = (o) => [o.kind, o.key];
     return data.elements.map((item) => ({
@@ -157,8 +187,11 @@ export function reconcile(previous, current) {
   }
   const elements = pair(descriptors(previous, old), descriptors(index, fresh), [
     (e) => [e.item.kind, e.item.uuid],
-    (e) => [e.scope, e.item.kind, e.item.key, e.endpoints],
-    (e) => (e.endpoints ? [e.scope, e.endpoints] : e.item.uuid),
+    (e) =>
+      order && e.endpoints
+        ? e.item.uuid
+        : [e.scope, e.item.kind, e.item.key, e.endpoints],
+    (e) => (!order && e.endpoints ? [e.scope, e.endpoints] : e.item.uuid),
   ]);
   for (const [a, b] of elements) {
     b.item.uuid = a.item.uuid;
