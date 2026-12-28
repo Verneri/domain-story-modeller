@@ -3,7 +3,9 @@ import "diagram-js/assets/diagram-js.css";
 import "@miragon/wardley-renderer/assets/wardley.css";
 import { Modeler } from "@miragon/wardley-renderer";
 import { parseDSLWithDiagnostics } from "@miragon/wardley-dsl";
-import { chain, projection } from "./chain.mjs";
+import { configure } from "./chain.mjs";
+import { comparison } from "./compare.mjs";
+import { id } from "./review.mjs";
 
 const el = (selector) => document.querySelector(selector);
 const map = new Modeler({ container: el("#map") });
@@ -22,8 +24,14 @@ function update() {
     output.textContent = (map.exportDSL() === baseline ? "" : "● ") + file;
 }
 map.on("commandStack.changed", update);
-function discard() {
-  if (text() === baseline) return true;
+function discard(assessment = false) {
+  if (!assessment && text() === baseline) return true;
+  el("#confirm h2").textContent = assessment
+    ? "Discard unsaved A/B assessments?"
+    : "Discard unsaved map changes?";
+  el("#confirm p").textContent = assessment
+    ? "Cancel to save a comparison copy in Compare A/B."
+    : "Choose Cancel and Save copy to keep this version.";
   const dialog = el("#confirm");
   dialog.returnValue = "cancel";
   dialog.showModal();
@@ -73,10 +81,10 @@ async function run(action) {
     } else if (action === "new") {
       if (await discard()) await load(blank, "Untitled", true);
     } else if (action === "exit") {
-      if (await discard()) parent.postMessage({ action: "exit" }, "*");
+      if ((await discard()) && (!ab.dirty() || (await discard(true))))
+        parent.postMessage({ action: "exit" }, "*");
     } else if (action === "draft") {
-      el("#problem").textContent = "";
-      el("#ratings").showModal();
+      ab.show();
     }
   } catch (e) {
     output.textContent = e.message;
@@ -90,57 +98,20 @@ window.addEventListener("message", (e) => {
   if (e.source === parent && !document.querySelector("dialog[open]"))
     run(e.data?.action);
 });
-for (const [i, [name, source, deps]] of chain.entries()) {
-  const row = el("tbody").insertRow();
-  const cell = row.insertCell();
-  cell.textContent = name;
-  const note = document.createElement("small");
-  note.textContent = source;
-  cell.append(note);
-  row.insertCell().textContent = deps.map((j) => chain[j][0]).join(", ");
-  for (const axis of ["visibility", "evolution"]) {
-    const input = document.createElement("input");
-    Object.assign(input, {
-      type: "number",
-      min: "0",
-      max: "1",
-      step: "any",
-      required: i === 0,
-    });
-    input.setAttribute("aria-label", name + " " + axis);
-    row.insertCell().append(input);
-  }
-}
-el("#cancel").onclick = () => el("#ratings").close();
-el("#ratings form").onsubmit = async (e) => {
-  e.preventDefault();
-  if (busy) return;
-  busy = true;
-  try {
-    const source = projection(
-      [...el("tbody").rows].map((row) => {
-        const fields = [...row.querySelectorAll("input")];
-        return fields.some((field) => field.value !== "")
-          ? fields.map((field) => field.valueAsNumber)
-          : null;
-      }),
-    );
-    if (!(await discard())) return;
-    await load(source, "Delivery strategy", false);
-    el("#ratings").close();
-  } catch (e) {
-    el("#problem").textContent = e.message;
-  } finally {
-    busy = false;
-  }
-};
-load(blank, file, true)
+let ab;
+host("comparisonSource")
+  .then(async (raw) => {
+    configure(raw ? JSON.parse(raw) : null);
+    ab = comparison({ host, discard, load, id });
+    await load(blank, file, true);
+  })
   .then(() => {
     invalidate = installReview(
       map,
       () => busy,
       (owm) => load(owm, file, false),
       update,
+      ab,
     );
     parent.postMessage({ action: "ready" }, "*");
   })

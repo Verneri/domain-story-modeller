@@ -55,7 +55,7 @@ try {
   assert.equal(init.protocolVersion, "2025-11-25");
   send({ method: "notifications/initialized" });
   await request("ping");
-  assert.equal((await request("tools/list")).tools.length, 22);
+  assert.equal((await request("tools/list")).tools.length, 24);
   assert.equal((await tool("dsm_status")).document, null);
   const text = `apiVersion: schema.esdm.io/domain-storytelling/v1
 kind: domain-story
@@ -185,8 +185,31 @@ sentences:
     "withdrawn",
   );
   assert.equal((await tool("dsm_status")).document, next.document);
+  const comparison = await tool("dsm_wardley_compare");
+  const [a, b] = comparison.chain.views;
+  assert.equal(a.nodes.length, 6);
+  assert.equal(b.dependencies.length, 9);
+  const assessment = {
+    revision: comparison.revision,
+    assessments: [{ view: a.id, id: a.nodes[0].id, position: [0.9, null] }],
+  };
+  await tool("dsm_wardley_assess", { ...assessment, revision: "stale" }, true);
+  const rating = await tool("dsm_wardley_assess", assessment);
+  assert(rating.queued);
+  assert(
+    (
+      await tool("dsm_wardley_withdraw", {
+        proposal: rating.proposal,
+        withdrawalKey: rating.withdrawalKey,
+      })
+    ).withdrawn,
+  );
+  assert.equal(
+    (await tool("dsm_wardley_compare")).lastDecision.outcome,
+    "withdrawn",
+  );
   console.log(
-    "MCP stdio, twenty-two editor tools and stale preview checks passed",
+    "MCP stdio, twenty-four editor tools and stale preview checks passed",
   );
 } finally {
   server.stdin.end();

@@ -1,14 +1,14 @@
 import { NavigatedViewer } from "@miragon/wardley-renderer";
 import { parseDSLWithDiagnostics } from "@miragon/wardley-dsl";
 
-const id = () =>
+export const id = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
     b.toString(16).padStart(2, "0"),
   ).join("");
 const el = (s) => document.querySelector(s);
 
 // Never commit an in-progress inline edit while answering a remote request.
-export function installReview(map, isBusy, apply, update) {
+export function installReview(map, isBusy, apply, update, ab) {
   const dialog = el("#review");
   const accept = el("#apply");
   const reject = el("#reject");
@@ -138,6 +138,18 @@ export function installReview(map, isBusy, apply, update) {
   async function request(method, params) {
     if (preparing || isBusy())
       throw Error("Wardley editor busy. Retry after the current action.");
+    if (
+      method === "wardley.compare" ||
+      method === "wardley.assess" ||
+      (method === "wardley.withdraw" && ab.reviewing)
+    ) {
+      if (
+        pending ||
+        document.querySelector("#map textarea,#map input:focus,#confirm[open]")
+      )
+        throw Error("Finish the current review first.");
+      return ab.request(method, params);
+    }
     if (method === "wardley.withdraw") {
       if (
         !pending ||

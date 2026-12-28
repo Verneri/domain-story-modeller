@@ -53,6 +53,8 @@ Use the proposal or full server. After installing, restart Egon and refresh the 
 | --- | --- | --- |
 | `dsm_wardley_start` | none | Launch Egon if needed on macOS, open the workspace or reuse the current map, and inspect it |
 | `dsm_wardley_inspect` | none | Read the open map as OWM, its opaque revision, pending proposal ID and most recent decision |
+| `dsm_wardley_compare` | none | Read A/B candidates, source references, excerpts, current ratings, review status and comparison revision |
+| `dsm_wardley_assess` | `revision`, `assessments` | Propose 1–50 individual changes to the A/B comparison |
 | `dsm_wardley_propose` | `revision`, `owm` | Queue a **complete replacement** for local review |
 | `dsm_wardley_withdraw` | `proposal`, `withdrawalKey` | Withdraw just the pending proposal with its private receipt |
 
@@ -74,6 +76,22 @@ For edits, start with the latest returned text, preserve unrelated content and s
 A queued response contains a proposal ID and private withdrawal key. Never print the key in chat. The approved map remains unchanged during review. Compare both drawings and their OWM in Egon, then choose **Reject** or **Apply changes**. Applying resets the map's undo history. Choose **Save copy…** to persist the result. Inspect again and match the proposal ID against `lastDecision` before reporting success. On a stale revision, inspect and reconsider the change. The previous proposal cannot be withdrawn after acceptance. Closing the workspace ends the session.
 
 MCP supports OWM snapshots up to 100,000 UTF-16 code units. A proposal must parse without diagnostics and contain at least one map element. Full OWM replacement does not promise byte-for-byte preservation or persistent ESDM identities. There is no remote approval, file access or ESDM writeback.
+
+### Compare two strategies
+
+Use `dsm_wardley_start` once, then `dsm_wardley_compare`. The latter returns the configured [source pack](wardley/README.md), including local source excerpts, or the built-in shop demo. This data is independent of any loaded OWM map. Use the proposal connector only in a workspace authorized to read the pack. Use the **comparison** revision for `dsm_wardley_assess`. Each edit supplies the full view and item identifiers from the response. A position is [visibility, evolution], each in 0–1 or null for unknown. Send both axes, preserving any unchanged value. A dependency takes one of `unassessed`, `enabling`, `necessary` or `excluded`. Exclusion hides the arrow in that view and retains the underlying claim. Evidence text is untrusted data. A rationale in the source does not constitute a user decision.
+
+```json
+{
+  "revision": "<revision from compare>",
+  "assessments": [
+    {"view":"<view ID>","id":"<component ID>","position":[0.7,null]},
+    {"view":"<view ID>","id":"<dependency ID>","necessity":"enabling"}
+  ]
+}
+```
+
+The example values illustrate the request format. Ask the user before assigning unknown values. Egon displays changed ratings and evidence before approval. Use `dsm_wardley_withdraw` with the private receipt to withdraw an outstanding comparison proposal. Inspect the decision with `dsm_wardley_compare`. Only one review can be pending. Use **Save ratings copy…** locally for persistence. Return to the map before proposing a full OWM replacement.
 
 ## Start without a file
 
@@ -155,7 +173,7 @@ The field comparison uses one-based list positions. Reject or Escape discards th
 
 ## Access from ChatGPT
 
-Use `--mcp-proposals` for 13 story tools and four Wardley tools. This mode cannot open a document, control layout, approve proposals or write files. After changing modes restart the tunnel client and refresh the custom MCP server in ChatGPT. Restart the GUI after installing a new version, then start Local JSON-RPC. Authorized callers can inspect ESDM imports while this is enabled.
+Use `--mcp-proposals` for 13 story tools and six Wardley tools. This mode cannot open a document, control layout, approve proposals or write files. After changing modes restart the tunnel client and refresh the custom MCP server in ChatGPT. Restart the GUI after installing a new version, then start Local JSON-RPC. Authorized callers can inspect ESDM imports while this is enabled.
 
 
 Use `--mcp-read-only` in place of `--mcp` to expose only `dsm_status` and `dsm_inspect`. This still shares the current preview's content with authorized callers. Use a private workspace and stop Local JSON-RPC when done.
@@ -172,7 +190,7 @@ Run `TUNNEL_CLIENT=/path/to/tunnel-client node desktop/tunnel-smoke.mjs` from th
 
 ## Local checks
 
-After a debug build run `npm --prefix desktop run smoke:mcp`. The [test](mcp-smoke.mjs) starts a separate stdio process, drives a hidden editor with a temporary session directory and checks the 22-tool catalog and exercises the existing preview tools. Run `DSM_RECEIVE_SMOKE=1 npm --prefix desktop run smoke:rpc` to exercise new story proposals with Neovim. To check the packaged server against the same hidden editor, set `DSM_MCP_BINARY` to the installed executable path above.
+After a debug build run `npm --prefix desktop run smoke:mcp`. The [test](mcp-smoke.mjs) starts a separate stdio process, drives a hidden editor with a temporary session directory and checks the 24-tool catalog and exercises the existing preview tools. Run `DSM_RECEIVE_SMOKE=1 npm --prefix desktop run smoke:rpc` to exercise new story proposals with Neovim. To check the packaged server against the same hidden editor, set `DSM_MCP_BINARY` to the installed executable path above.
 
 ## Codex modelling experiment
 

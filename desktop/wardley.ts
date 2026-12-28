@@ -29,11 +29,23 @@ export function wardleyWorkspace(invoke: Invoke) {
     }
     pending = true;
     try {
-      if (action === 'open')
-        port.postMessage({ result: await invoke('open_wardley') });
-      else if (action === 'save' && typeof contents === 'string')
+      if (action === 'comparisonSource' && !dialog.dataset.ready)
+        port.postMessage({ result: await invoke('wardley_source') });
+      else if (action === 'open' || action === 'openRatings')
         port.postMessage({
-          result: await invoke('save_wardley', { contents }),
+          result: await invoke('open_wardley', {
+            assessment: action === 'openRatings',
+          }),
+        });
+      else if (
+        (action === 'save' || action === 'saveRatings') &&
+        typeof contents === 'string'
+      )
+        port.postMessage({
+          result: await invoke('save_wardley', {
+            contents,
+            assessment: action === 'saveRatings',
+          }),
         });
       else throw Error('Unsupported map operation');
     } catch (error) {
@@ -105,6 +117,8 @@ export function wardleyWorkspace(invoke: Invoke) {
       ![
         'wardley.start',
         'wardley.inspect',
+        'wardley.compare',
+        'wardley.assess',
         'wardley.propose',
         'wardley.withdraw',
       ].includes(method)

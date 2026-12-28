@@ -2,24 +2,29 @@
 
 **File → Wardley Map…** opens the [Miragon editor](https://github.com/Miragon/modeler-suite/tree/426329831da45db3ac0b4134b65b43680c8bad2e/modelers/wardley-maps) inside the desktop app. The npm lock pins the renderer to 0.20.0 and the OWM parser to 0.12.0. A separate bundle keeps diagram-js, keyboard shortcuts and styles scoped to a sandboxed frame. The parent owns native dialogs. No online editor or Neovim session is required.
 
-## Try a value chain
+## Compare buyer strategies
 
-**Value chain…** opens a fixed [delivery strategy hypothesis](https://github.com/Verneri/esdm-linkml/blob/a802daa9227cc3e7b932f21482abc40ba0188bd7/experiments/013-it-project-discovery/model-draft/meta-ontology/strategic-discovery/wardley-story-projection.md). It is independent of the loaded Egon story. P numbers refer to the supplier-led project story in that revision.
+Open **Compare A/B**. The editor loads a user-specific source pack from the app data directory. Without a local pack it uses [two fictional shop scenarios](sample.mjs). Both views are independent of the current Egon story and OWM map. The proposal and full MCP servers can return the comparison and its source excerpts to authorized clients.
 
-1. Review the customer need and the proposed dependencies. Enter visibility and evolution in that order, each from 0 to 1. Higher visibility is closer to the customer. Evolution runs left to right from genesis to commodity.
-2. Enter both values for each component to include. Omitted rows and their incident links stay outside the map. Only the need is required. The table contains candidate links, including tentative supporting relationships. Creating a map draws these as ordinary OWM dependencies for review. Remove any you disagree with.
-3. Choose **Create map**. Use the canvas to move components and edit connections. Reopening the form creates a new projection from the form entries. It does not import subsequent canvas edits.
-4. Save to a fresh `.owm` file. The editor exports readable OWM with source hints in comments. These comments are not stable identities. Keep the original file. Unsupported syntax reported by the parser prevents import.
+1. Review the customer need and components. Assign visibility and evolution independently from 0 to 1. Higher visibility is closer to the customer. Evolution runs from genesis to commodity. Blank values remain unknown. Both axes are needed to draw a node. Empty maps on first open are intentional.
+2. Select a node or arrow on the map or expand a row in the list. **Sources** opens excerpts with file, line, pointer or subject and pinned URL. The A/B drafts do not establish subdomain boundaries.
+3. Review each dependency as unassessed, enabling, necessary or excluded. Unassessed arrows remain hypotheses. A link is visible when both endpoints have positions and it has not been excluded.
+4. Save both sets of ratings via **Save ratings copy…** to a new `.wardley.json` file. **Open ratings…** checks the fixture revision and requires one entry per view/item pair. A shared candidate has separate entries for each view. Blank axes, excluded dependencies and unplaced candidates survive reopening. The file refers to the bundled draft and does not embed a copy of the story. There is no migration or automatic recovery.
+5. Once the customer need is positioned, **Edit OWM copy** opens the selected projection on the drawing canvas. Save a fresh `.owm` copy there. Miragon may move comments. Ordinary OWM links do not encode necessity. Free-form edits and drag gestures stay in the copy and are not merged into the comparison.
 
 ## Review MCP proposals
 
-The [Wardley tools](../MCP.md#wardley-maps) use the local RPC methods `wardley.start`, `wardley.inspect`, `wardley.propose` and `wardley.withdraw`. The workspace sends only these methods into the frame over one-shot message channels. Local file operations and review buttons are separate. A pending proposal is rendered in two read-only viewers. Its acceptance checks the active revision again before loading OWM into the editable map. The original source file and the background Egon story are independent.
+The [Wardley tools](../MCP.md#wardley-maps) support both complete OWM proposals and targeted comparison edits. The `wardley.compare` and `wardley.assess` RPC methods use a separate revision from `wardley.inspect` and `wardley.propose`. A stale proposal fails. `wardley.withdraw` uses the private receipt. Approval and file dialogs stay local. The comparison file format is experimental and specific to DSM.
 
-## Proposed handoff to ESDM-LinkML
+## Evidence preparation
 
-The [small fixture](chain.mjs) exercises the UI only. Its array indexes have no cross-project meaning. The next useful input is a reviewed user need, candidate components and directed dependency claims. Each claim needs an ID, an assessment status and its supporting source references or explicit hypothesis. For story evidence, include source revision, document index and pointer. A component can depend on multiple occurrences. A story arrow alone does not establish a dependency.
+The bundled demo has no external data dependencies. To prepare the optional ESDM-LinkML staffing/delivery draft locally, use a trusted checkout, the original `wardley-chain-draft-v0` JSON and the exact 40-character commit ID that supplied it. From `desktop/wardley` run:
 
-Let DSM keep a separate assessment per map, anchor and component with optional visibility and evolution. An unknown value must stay unknown. Neither ELK positions, sequence numbers nor DDD classifications fill these fields. Moving an item edits the OWM assessment only. A durable link from an edited OWM map to ESDM concepts remains open. There is no agreed API, shared schema change or writeback here.
+```sh
+node evidence.mjs /path/to/esdm-linkml /path/to/draft.json "$DRAFT_COMMIT" "$HOME/Library/Application Support/io.github.verneri.domain-story-modeller/wardley-source.json"
+```
+
+[The extraction script](evidence.mjs) verifies each referenced source Git blob and writes a new owner-only file. The destination directory must exist. It checks document index, sentence pointer and number in the pinned YAML style or matches the heading or prefixed Turtle subject line. This is a textual check. No RDF inference or general ESDM resolver runs here. Excerpts are truncated at 750 characters. Keep local source packs outside version control. Reopen Wardley to reload the pack. The full source pack must remain available to reopen its assessment copies.
 
 ## Verify
 
@@ -31,4 +36,4 @@ npm --prefix desktop run verify
 npm --prefix desktop run smoke:mcp
 ```
 
-The Chrome test exercises the real embedded editor with in-memory file dialogs, synthetic positions, partial placement, discard protection, reopening a pointer drag, stale revisions, rejection, withdrawal and local approval. The stdio test exercises the four tools against a hidden Tauri WebView. Rust tests check file extensions and no-overwrite writes. The Tauri smoke test opens and exits the workspace over a recovered diagram and checks its snapshot. The build regenerates the embedded page before dev and build. Run `npm --prefix desktop run wardley` after changing the frame during development.
+Set `DSM_AB_SOURCE` to an absolute path to the staffing/delivery pack to repeat the Chrome test on that source revision. The Chrome test exercises the real embedded editor with in-memory file dialogs, synthetic positions, partial placement, discard protection, reopening, a pointer drag, stale revisions, rejection, withdrawal and local approval. The stdio test exercises the six tools against a hidden Tauri WebView. Rust tests check file extensions and no-overwrite writes. The Tauri smoke test opens and exits the workspace over a recovered diagram and checks its snapshot. The build regenerates the embedded page before dev and build. Run `npm --prefix desktop run wardley` after changing the frame during development.

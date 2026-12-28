@@ -124,30 +124,72 @@ fn check_wardley(path: &Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn open_wardley() -> Result<Option<(String, String)>, String> {
-    let Some(file) = AsyncFileDialog::new()
-        .add_filter("Wardley Map", &["owm"])
-        .pick_file()
-        .await
-    else {
+pub fn wardley_source(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use tauri::Manager;
+    let path = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("wardley-source.json");
+    match fs::read_to_string(path) {
+        Ok(contents) => Ok(Some(contents)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn check_assessment(path: &Path) -> Result<(), String> {
+    if !path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .ends_with(".wardley.json")
+    {
+        return Err("Choose an assessment ending in .wardley.json".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_wardley(assessment: Option<bool>) -> Result<Option<(String, String)>, String> {
+    let ratings = assessment.unwrap_or_default();
+    let dialog = if ratings {
+        AsyncFileDialog::new().add_filter("Wardley assessments", &["json"])
+    } else {
+        AsyncFileDialog::new().add_filter("Wardley Map", &["owm"])
+    };
+    let Some(file) = dialog.pick_file().await else {
         return Ok(None);
     };
-    check_wardley(file.path())?;
+    if ratings {
+        check_assessment(file.path())?;
+    } else {
+        check_wardley(file.path())?;
+    }
     let text = fs::read_to_string(file.path()).map_err(|e| e.to_string())?;
     Ok(Some((file.file_name(), text)))
 }
 
 #[tauri::command]
-pub async fn save_wardley(contents: String) -> Result<bool, String> {
-    let Some(file) = AsyncFileDialog::new()
-        .add_filter("Wardley Map", &["owm"])
-        .set_file_name("strategy.owm")
-        .save_file()
-        .await
-    else {
+pub async fn save_wardley(contents: String, assessment: Option<bool>) -> Result<bool, String> {
+    let ratings = assessment.unwrap_or_default();
+    let dialog = if ratings {
+        AsyncFileDialog::new()
+            .add_filter("Wardley assessments", &["json"])
+            .set_file_name("comparison.wardley.json")
+    } else {
+        AsyncFileDialog::new()
+            .add_filter("Wardley Map", &["owm"])
+            .set_file_name("strategy.owm")
+    };
+    let Some(file) = dialog.save_file().await else {
         return Ok(false);
     };
-    check_wardley(file.path())?;
+    if ratings {
+        check_assessment(file.path())?;
+    } else {
+        check_wardley(file.path())?;
+    }
     new_copy(file.path(), &contents)?;
     Ok(true)
 }
@@ -345,6 +387,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("strategy.owm");
         check_wardley(&path).unwrap();
+        assert!(check_assessment(&path).is_err());
+        assert!(check_assessment(Path::new("source.json")).is_err());
+        check_assessment(Path::new("strategy.wardley.json")).unwrap();
         assert!(check_wardley(Path::new("source.esdm.yaml")).is_err());
         assert!(check_path(&path).is_err());
         new_copy(&path, "title Strategy").unwrap();

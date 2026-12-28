@@ -2,7 +2,8 @@
 
 - [x] Open a separate [Wardley workspace](wardley/README.md) with native OWM copies and manual assessment of a sample value chain.
 - [x] Open and inspect Wardley maps over MCP, review complete OWM proposals side by side, and withdraw pending changes by receipt.
-- [ ] Review an ESDM-LinkML projection with evidence for each proposed dependency and separate assessment revisions.
+- [x] Compare the pinned Wardley A/B draft with source excerpts, separate assessments per view, native save and reopen, and revision-checked MCP review.
+- [ ] Reconcile A/B assessments with later source revisions and manually edited OWM copies.
 - [x] Isolated Tauri shell and local verification commands.
 - [x] Add a [macOS release script](README.md#macos-release) and custom desktop icon.
 - [x] Exercise a synthetic EGN file drop, rendering, snapshot reimport, dirty state and autosave recovery in a private WebView.

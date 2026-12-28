@@ -150,12 +150,128 @@
       justify-content: flex-end;
       gap: 12px;
     }
+    #ratings {
+      width: 98vw;
+      max-width: 1600px;
+      max-height: 98vh;
+      padding: 18px;
+    }
+    #ratings p {
+      margin: 8px 0;
+    }
+    #ab-columns {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin: 10px 0;
+    }
+    #ab-columns article {
+      border: 1px solid #cddde2;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .ab-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    article .ab-head {
+      padding: 8px 12px;
+      background: #e4f4ef;
+    }
+    article + article .ab-head {
+      background: #e8effb;
+    }
+    .ab-head h3,
+    .ab-head h2 {
+      margin: 0 auto 0 0;
+    }
+    .ab-map {
+      height: 29vh;
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px solid #dde7ea;
+    }
+    .ab-map p {
+      position: absolute;
+      inset: 40% 15% auto;
+      text-align: center;
+      z-index: 1;
+      background: #ffffffea;
+      padding: 6px;
+      pointer-events: none;
+    }
+    .ab-scroll {
+      height: 39vh;
+      overflow: auto;
+      padding: 0 12px 14px;
+    }
+    #ratings input {
+      width: 70px;
+    }
+    #ratings th {
+      background: white;
+      position: sticky;
+      top: 0;
+    }
+    #ratings .placed {
+      background: #f0faf6;
+    }
+    #ratings summary,
+    #assess summary {
+      cursor: pointer;
+      color: #166073;
+      padding: 4px 0;
+      font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+    #ratings .claim,
+    #ab-list article {
+      padding: 8px 0;
+      border-top: 1px solid #d6e0e4;
+    }
+    #ratings pre,
+    #ab-list pre,
+    #ratings code,
+    #ab-list code {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+    }
+    #ratings table {
+      table-layout: fixed;
+    }
+    #ratings th:not(:first-child) {
+      width: 94px;
+    }
+    #ratings select {
+      font: inherit;
+      padding: 5px;
+      border: 1px solid #abbdc5;
+      border-radius: 4px;
+    }
+    #ab-list {
+      max-height: 58vh;
+      overflow: auto;
+    }
+    #assess footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    @media (max-width: 850px) {
+      #ab-columns {
+        grid-template-columns: 1fr;
+      }
+    }
   </style>
   <body>
     <header>
       <strong>Wardley Map</strong> <button id="new">New</button
       ><button id="open">Open OWM…</button
-      ><button id="draft">Value chain…</button>
+      ><button id="draft">Compare A/B</button>
       <output aria-live="polite"></output>
       <button id="save" class="primary">Save copy…</button
       ><button id="exit">Back to Egon</button>
@@ -184,36 +300,37 @@
         ><button id="apply" class="primary">Apply changes</button>
       </footer>
     </dialog>
-    <dialog id="ratings">
-      <form>
-        <h2>Delivery strategy · hypothesis</h2>
-        <p>
-          Choose positions from 0 to 1. Visibility increases towards the
-          customer. Evolution runs from genesis to commodity. Rate the customer
-          need first. Leave both fields empty to omit a component.
-        </p>
-        <table>
-          <thead>
-            <tr>
-              <th>Need and components</th>
-              <th>May depend on</th>
-              <th>Visibility</th>
-              <th>Evolution</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-        <p>
-          P refers to the supplier-led project story in ESDM-LinkML (a802daa).
-          These proposed links are open to review. Creating a map replaces this
-          view and leaves the story untouched.
-        </p>
-        <div id="problem" role="alert"></div>
-        <footer>
-          <button id="cancel" type="button">Cancel</button
-          ><button class="primary">Create map</button>
-        </footer>
-      </form>
+    <dialog id="ratings" aria-labelledby="ab-title">
+      <div class="ab-head">
+        <h2 id="ab-title">Compare buyer strategies</h2>
+        <span id="ab-notice" role="status"></span>
+        <button id="ab-load">Open ratings…</button
+        ><button id="ab-save" class="primary">Save ratings copy…</button>
+        <button id="ab-back">Back to map</button>
+      </div>
+      <p>
+        Draft hypotheses · Rate each axis from 0 to 1. Visibility increases
+        towards the customer. Evolution runs from genesis to commodity. Blank
+        means unknown. Expand a dependency to see its evidence.
+      </p>
+      <div id="ab-columns"></div>
+      <small
+        >Unassessed links are hypotheses. Excluded links stay off the map.
+        Editing an OWM copy leaves ratings separate. Save ratings before leaving
+        Wardley.</small
+      >
+    </dialog>
+    <dialog id="assess" aria-labelledby="assess-title">
+      <h2 id="assess-title">Review A/B assessments</h2>
+      <p>
+        Visibility / evolution · Blank axes are unknown. Applying updates only
+        the comparison in memory.
+      </p>
+      <div id="ab-list"></div>
+      <footer>
+        <button id="ab-reject">Reject</button
+        ><button id="ab-apply" class="primary">Apply ratings</button>
+      </footer>
     </dialog>
     <dialog id="confirm">
       <form method="dialog">

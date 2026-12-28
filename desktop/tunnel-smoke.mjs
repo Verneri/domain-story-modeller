@@ -83,6 +83,8 @@ try {
           "dsm_inspect",
           "dsm_wardley_start",
           "dsm_wardley_inspect",
+          "dsm_wardley_compare",
+          "dsm_wardley_assess",
           "dsm_wardley_propose",
           "dsm_wardley_withdraw",
           "dsm_replace_sentence",
@@ -110,7 +112,7 @@ try {
         assert.equal(denied.error?.code, -32602);
       }
     } else if (path) assert.deepEqual(names, ["dsm_status", "dsm_inspect"]);
-    else assert.equal(names.length, 22);
+    else assert.equal(names.length, 24);
     console.log(path || "/main", names.length, "tools");
   }
   const denied = await rpc("/dsm", "tools/call", {

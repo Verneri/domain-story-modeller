@@ -134,6 +134,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             rpc::rpc_reply,
             documents::open_esdm,
+            documents::wardley_source,
             documents::open_wardley,
             documents::save_wardley,
             documents::export_esdm,
