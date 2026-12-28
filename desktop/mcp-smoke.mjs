@@ -55,7 +55,7 @@ try {
   assert.equal(init.protocolVersion, "2025-11-25");
   send({ method: "notifications/initialized" });
   await request("ping");
-  assert.equal((await request("tools/list")).tools.length, 14);
+  assert.equal((await request("tools/list")).tools.length, 15);
   assert.equal((await tool("dsm_status")).document, null);
   const text = `apiVersion: schema.esdm.io/domain-storytelling/v1
 kind: domain-story
@@ -135,7 +135,7 @@ sentences:
   await tool("dsm_layout", { document: next.document });
   assert.equal((await tool("dsm_status")).document, next.document);
   console.log(
-    "MCP stdio, fourteen editor tools and stale preview checks passed",
+    "MCP stdio, fifteen editor tools and stale preview checks passed",
   );
 } finally {
   server.stdin.end();

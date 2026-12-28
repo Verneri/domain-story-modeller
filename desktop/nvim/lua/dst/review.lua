@@ -142,27 +142,50 @@ function M.apply(s)
   end
   if not valid() then return end
   r.checking = true
-  r.request('story.checkReview', {document = r.document, review = r.id}, function(result, err)
-    if s.review ~= r then return end
+  -- Reserve the decision only while the editor and buffer checks complete.
+  local claim = r.proposal and (tostring(vim.uv.os_getpid()) .. '-' .. tostring(vim.uv.hrtime())) or nil
+  local function resolve(applied, attempt)
+    if not claim then return end
+    attempt = attempt or 1
+    r.request('story.resolveReview', {document=r.document, review=r.id, claim=claim, applied=applied}, function(_, err)
+      -- The reviewed refresh can rotate the handle before this reply.
+      if not err or err.code == -32004 then return end
+      if attempt < 6 then
+        vim.defer_fn(function() resolve(applied, attempt+1) end, 1000 * attempt)
+      else
+        fail('Could not confirm the review outcome. ' .. err.message)
+      end
+    end)
+  end
+  r.request('story.checkReview', {document = r.document, review = r.id, claim=claim}, function(result, err)
+    if s.review ~= r then return resolve(false) end
     r.checking = false
     if err then
+      resolve(false)
       if err.code == -32004 or err.code == -32005 then return invalidate(s, err.message) end
       return fail(err.message .. ' Retry :DstApply.')
     end
     if result.review ~= r.id or result.document ~= r.document then
+      resolve(false)
       return invalidate(s, 'Review is no longer current.')
     end
-    if not valid() then return end
+    if not valid() then return resolve(false) end
     M.close(s)
     -- Closing the split can trigger user autocmds. Never redirect edits to
     -- whatever buffer a callback happens to focus.
     if s.stopped or s.review or not unchanged(s, r) or not writable() or not focused(s, r) then
+      resolve(false)
       return fail('Source or focus changed while closing the review. No changes applied.')
     end
     local text = r.text
     if vim.bo[s.buf].endofline then text = text:gsub('\n$', '') end
     local lines = vim.split(text, '\n', {plain = true})
-    api.nvim_buf_set_lines(s.buf, 0, -1, false, lines)
+    local ok, message = pcall(api.nvim_buf_set_lines, s.buf, 0, -1, false, lines)
+    if not ok then
+      resolve(false)
+      return fail(tostring(message))
+    end
+    resolve(true)
     s.proposal, s.notice, s.problem = nil, nil, nil
     status.update(s)
     r.accepted(r.id, r.refresh)

@@ -75,16 +75,35 @@ function smoke(fixture) {
               JSON.stringify(editor.snapshot()) === recovered,
               "preview changed restored diagram",
             );
+            return reply.result;
           };
+          const withdraw = ({ document, proposal, withdrawalKey }) =>
+            call("story.withdraw", { document, proposal, withdrawalKey });
+          const draft = await offer();
+          check(
+            (await withdraw(draft)).withdrawn &&
+              !document.querySelector("#dsm-review") &&
+              JSON.stringify(editor.snapshot()) === recovered,
+            "withdraw first story",
+          );
           await offer();
           document.querySelector("#dsm-review [value=reject]").click();
           check(
             JSON.stringify(editor.snapshot()) === recovered,
             "reject changed restored draft",
           );
-          await offer();
+          const acceptedDraft = await offer();
+          check(
+            (await withdraw(draft)).withdrawn &&
+              document.querySelector("#dsm-review"),
+            "old withdrawal closed new proposal",
+          );
           document.querySelector("#dsm-review [value=apply]").click();
           await waitFor(() => !documents.isBusy, "waiting for first story");
+          check(
+            (await withdraw(acceptedDraft)).outcome === "accepted",
+            "cannot undo new story",
+          );
           check(
             editor.title() === "new-story" && editor.dirty(),
             "switch from recovered draft",
@@ -139,6 +158,22 @@ sentences:
               "desktop proposal",
             );
           const originalImport = JSON.stringify(editor.snapshot());
+          const offerEdit = await call("story.propose", params);
+          check(
+            !(await withdraw({ ...offerEdit, withdrawalKey: "wrong" })) &&
+              document.querySelector("#dsm-review"),
+            "unauthorized withdrawal",
+          );
+          check(
+            !(await withdraw({ ...offerEdit, document: "wrong" })),
+            "wrong document",
+          );
+          check(
+            (await withdraw(offerEdit)).withdrawn &&
+              !document.querySelector("#dsm-review") &&
+              JSON.stringify(editor.snapshot()) === originalImport,
+            "withdraw desktop change",
+          );
           await propose();
           check(
             document

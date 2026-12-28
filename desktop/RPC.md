@@ -94,7 +94,9 @@ Send one UTF-8 JSON-RPC 2.0 request terminated by a newline per connection. Read
 | story.propose | document, changes, optional dryRun | validated candidate or pending proposal for standalone YAML review |
 | story.review | document, original text | proposed YAML text, review ID and refresh flag |
 | story.rejectReview | document, review | dismiss only the matching review and its proposal |
-| story.checkReview | document, review | verify the diagram still matches the proposal |
+| story.withdraw | document, proposal, withdrawalKey | [withdraw a pending proposal](MCP.md#withdraw-a-proposal) or report its outcome |
+| story.resolveReview | document, review, claim, applied | finish a local buffer decision or release it if the final checks failed |
+| story.checkReview | document, review, claim for MCP proposals | verify the diagram still matches the proposal |
 | story.inspect | document | status, view, sentence positions, pins and diagram elements with source references and view UUIDs |
 | story.select | document, index | source index, sequence number, line, highlighted IDs |
 | story.replay | document, index | same result in sequence order with ties in source order |
@@ -107,7 +109,7 @@ Error codes include -32001 for invalid credentials, -32002 for an unavailable se
 
 ## Local checks
 
-With the debug app built, run `DSM_RECOVERY_SMOKE=1 npm --prefix desktop run smoke:rpc` from the repository root. This uses a private listener and headless Neovim. It exercises both review windows, simulated focus events, buffer changes, YAML recovery, a listener restart and a lost import response.
+With the debug app built, run `DSM_RECOVERY_SMOKE=1 npm --prefix desktop run smoke:rpc` from the repository root. This uses a private listener and headless Neovim. It exercises both review windows, simulated focus events, buffer changes, YAML recovery, a listener restart and a lost import response. It also uses real MCP subprocesses to check withdrawal before review, during review and during approval. A local approval reserves the proposal while Neovim checks focus and the source again. If the editor cannot confirm a decision after a lost connection, the outcome can remain `applying`. Check the buffer before retrying.
 
 From desktop/, build the debug app and run `npm run smoke:rpc` with nvim on PATH. The test starts an isolated hidden WebView and listener with a temporary discovery directory. [Headless Neovim](nvim/smoke.lua) opens a buffer, checks both projections, selection, replay, layout, fit and rejection of stale and conflicting requests. The Rust tests cover invalid credentials and malformed frames. The test runner checks session file cleanup on stop.
 

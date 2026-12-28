@@ -88,4 +88,8 @@ export function reviewProposal(
     button.onclick = () => finish(button.value === 'apply');
   document.body.append(dialog);
   dialog.showModal();
+  return () => {
+    dialog.close();
+    dialog.remove();
+  };
 }

@@ -88,6 +88,7 @@ try {
           "dsm_delete_sentence",
           "dsm_propose_changes",
           "dsm_propose_story",
+          "dsm_withdraw_proposal",
         ].sort(),
       );
       for (const [name, args] of [
@@ -100,7 +101,7 @@ try {
         assert.equal(denied.error?.code, -32602);
       }
     } else if (path) assert.deepEqual(names, ["dsm_status", "dsm_inspect"]);
-    else assert.equal(names.length, 14);
+    else assert.equal(names.length, 15);
     console.log(path || "/main", names.length, "tools");
   }
   const denied = await rpc("/dsm", "tools/call", {
@@ -108,7 +109,12 @@ try {
     arguments: { document: "test" },
   });
   assert.equal(denied.error?.code, -32602);
-  console.log("Read-only tunnel rejected layout");
+  const withdrawn = await rpc("/dsm", "tools/call", {
+    name: "dsm_withdraw_proposal",
+    arguments: { document: "new", proposal: "test", withdrawalKey: "test" },
+  });
+  assert.equal(withdrawn.error?.code, -32602);
+  console.log("Read-only tunnel rejected layout and withdrawal");
 } finally {
   proxy.kill();
   await done;

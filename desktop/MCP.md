@@ -93,13 +93,28 @@ Example arguments for a batch follow. Replace placeholders with values from one 
 
 All existing targets refer to the inspected version. Added sentences use final actor names and are appended in request order. The server validates the batch on a copy, including scope and pin matching. Only one pending proposal is allowed per preview. Use `:DstReview` in Neovim, then `:DstApply` or `:DstReject`. The proposal remains pending during review. Either the YAML or the diff buffer can apply or reject it. Closing the split without deciding leaves it available for another review. Refreshing the source invalidates it. A changed diagram prevents acceptance. No MCP tool can approve the diff or save the source. For a preview opened with `dsm_open` by this MCP session, the tools instead return a dry run with candidate YAML and `queued: false`.
 
+## Withdraw a proposal
+
+Keep the `document`, `proposal` and private `withdrawalKey` from the original `queued: true` reply. Pass those three fields to `dsm_withdraw_proposal`. The first story uses `document: "new"`. Never publish the key in chat, traces or tickets. Only use it to withdraw that proposal. Dry runs have no receipt.
+
+The tunnel can serve multiple conversations. Possession of this per-proposal key authorizes withdrawal, so keep it private. There is no authenticated chat identity in stdio. Neither inspection nor status returns the key. Egon retains the latest 128 receipts in memory for the current editor process. A missing, incorrect or expired receipt fails without affecting another proposal.
+
+| Outcome | Meaning |
+| --- | --- |
+| `withdrawn` | The pending proposal was withdrawn or already withdrawn. The reviewed source stays unchanged. |
+| `applying` | A local decision is in progress. Retry with the same receipt to check its outcome. |
+| `accepted` | Local approval won. Withdrawal cannot undo it. |
+| `rejected` or `stale` | The proposal is no longer actionable. |
+
+A withdrawal dismisses the matching desktop dialog or Neovim review, including an open diff. Egon shows a dismissal message. Neovim shows **Proposal withdrawn** until acknowledged with `:DstStatus` or another review. The queued proposal is invalidated in Egon immediately, even before Neovim polls again.
+
 ## Review in Egon
 
 For desktop imports a dialog shows changed fields with one-based list positions and the full proposed YAML. Reject or Escape discards the proposal. Apply changes replaces the in-memory diagram, resets undo history, and issues a fresh handle. Use Export ESDM YAML to write a copy. The original source file stays untouched. Save the diagram and layout separately. If a manual semantic edit blocks proposals, export and reimport the edited YAML before requesting another one.
 
 ## Access from ChatGPT
 
-Use `--mcp-proposals` for two read tools and seven proposal tools. This mode cannot open a document, control layout, approve proposals or write files. After changing modes restart the tunnel client and refresh the custom MCP server in ChatGPT. Restart the GUI after installing a new version, then start Local JSON-RPC. Authorized callers can inspect ESDM imports while this is enabled.
+Use `--mcp-proposals` for two read tools, seven proposal tools and withdrawal. This mode cannot open a document, control layout, approve proposals or write files. After changing modes restart the tunnel client and refresh the custom MCP server in ChatGPT. Restart the GUI after installing a new version, then start Local JSON-RPC. Authorized callers can inspect ESDM imports while this is enabled.
 
 
 Use `--mcp-read-only` in place of `--mcp` to expose only `dsm_status` and `dsm_inspect`. This still shares the current preview's content with authorized callers. Use a private workspace and stop Local JSON-RPC when done.
@@ -116,7 +131,7 @@ Run `TUNNEL_CLIENT=/path/to/tunnel-client node desktop/tunnel-smoke.mjs` from th
 
 ## Local checks
 
-After a debug build run `npm --prefix desktop run smoke:mcp`. The [test](mcp-smoke.mjs) starts a separate stdio process, drives a hidden editor with a temporary session directory and checks the fourteen-tool catalog and exercises the existing preview tools. Run `DSM_RECEIVE_SMOKE=1 npm --prefix desktop run smoke:rpc` to exercise new story proposals with Neovim. To check the packaged server against the same hidden editor, set `DSM_MCP_BINARY` to the installed executable path above.
+After a debug build run `npm --prefix desktop run smoke:mcp`. The [test](mcp-smoke.mjs) starts a separate stdio process, drives a hidden editor with a temporary session directory and checks the fifteen-tool catalog and exercises the existing preview tools. Run `DSM_RECEIVE_SMOKE=1 npm --prefix desktop run smoke:rpc` to exercise new story proposals with Neovim. To check the packaged server against the same hidden editor, set `DSM_MCP_BINARY` to the installed executable path above.
 
 ## Codex modelling experiment
 

@@ -11,6 +11,9 @@ import {
 import { EditorAdapter } from './editor';
 import { DesktopChanges, Documents } from './documents';
 
+type Outcome =
+  'pending' | 'applying' | 'withdrawn' | 'accepted' | 'rejected' | 'stale';
+
 export interface RpcRequest {
   ticket: number;
   method: string;
@@ -47,10 +50,35 @@ export class EditorRpc {
     };
   }
   private draftId?: string;
+  private dismissDialog?: () => void;
+  // Only the issuer receives the capability. Never serialize it in status,
+  // inspection, review, error messages, or the document itself.
+  private receipts = new Map<
+    string,
+    { document: string; key: string; outcome: Outcome }
+  >();
+
+  private issue(id: string, document: string) {
+    if (this.receipts.size >= 128)
+      this.receipts.delete(this.receipts.keys().next().value!);
+    const key = crypto.randomUUID();
+    this.receipts.set(id, { document, key, outcome: 'pending' });
+    return key;
+  }
+
+  private mark(id: string | undefined, outcome: Outcome) {
+    const receipt = id && this.receipts.get(id);
+    if (
+      receipt &&
+      (receipt.outcome === 'pending' || receipt.outcome === 'applying')
+    )
+      receipt.outcome = outcome;
+  }
   private preview?: {
     desktop?: boolean;
     openRequest?: string;
     invalidated?: string;
+    withdrawn?: string;
     id: string;
     generation: number;
     snapshot: string;
@@ -64,6 +92,7 @@ export class EditorRpc {
       objects: unknown[];
     };
     review?: {
+      claim?: string;
       id: string;
       snapshot: string;
       text: string;
@@ -103,12 +132,75 @@ export class EditorRpc {
     const status = () => ({
       title: this.editor.title(),
       dirty: this.editor.dirty(),
+      withdrawn: active?.withdrawn ?? null,
       proposal: this.draftId ?? active?.proposal?.id ?? null,
       reviewIn: active?.desktop ? 'Egon' : active?.reviewable ? 'Neovim' : null,
       reviewable: active?.reviewable ?? false,
       document: active?.id ?? null,
       version: active?.version ?? null,
     });
+    if (method === 'story.withdraw') {
+      const { document, proposal, withdrawalKey } = params;
+      const receipt =
+        typeof proposal === 'string' && this.receipts.get(proposal);
+      if (
+        !receipt ||
+        receipt.document !== document ||
+        receipt.key !== withdrawalKey
+      )
+        throw new RpcError(-32004, 'Invalid proposal receipt.');
+      if (receipt.outcome === 'pending') {
+        if (this.draftId === proposal) {
+          this.draftId = undefined;
+        } else if (
+          active &&
+          active.id === document &&
+          active.proposal?.id === proposal
+        ) {
+          active.proposal = undefined;
+          active.review = undefined;
+          active.withdrawn = String(proposal);
+        } else {
+          receipt.outcome = 'stale';
+        }
+        if (receipt.outcome === 'pending') {
+          receipt.outcome = 'withdrawn';
+          if (this.dismissDialog) {
+            this.dismissDialog();
+            this.dismissDialog = undefined;
+            this.messages.open(
+              'MCP proposal withdrawn. No changes applied.',
+              'Dismiss',
+            );
+          }
+        }
+      }
+      return {
+        document,
+        proposal,
+        outcome: receipt.outcome,
+        withdrawn: receipt.outcome === 'withdrawn',
+      };
+    }
+    if (method === 'story.resolveReview') {
+      if (
+        !active ||
+        active.desktop ||
+        active.id !== params.document ||
+        !active.review ||
+        active.review.id !== params.review ||
+        !active.review.claim ||
+        active.review.claim !== params.claim ||
+        !active.proposal ||
+        typeof params.applied !== 'boolean' ||
+        this.receipts.get(active.proposal.id)?.outcome !== 'applying'
+      )
+        throw new RpcError(-32004, 'Review is no longer current.');
+      active.review.claim = undefined;
+      this.mark(active.proposal.id, params.applied ? 'accepted' : 'pending');
+      if (params.applied) active.proposal = undefined;
+      return { document: active.id, review: active.review.id };
+    }
     if (method === 'editor.status') {
       const selected = model.get('selection').get();
       const arrow =
@@ -169,24 +261,28 @@ export class EditorRpc {
       if (!canStart() || this.draftId)
         throw new RpcError(-32005, 'Editor changed while preparing the story.');
       const id = crypto.randomUUID();
-      reviewProposal(
+      this.dismissDialog = reviewProposal(
         {},
         candidate.source,
         text,
         async (apply) => {
           if (this.draftId !== id) return;
           this.draftId = undefined;
+          this.dismissDialog = undefined;
+          this.mark(id, apply ? 'applying' : 'rejected');
           if (!apply) return;
           try {
             if (!canStart())
               throw Error('Editor changed. Request a fresh story.');
             await this.documents.startStory(text);
+            this.mark(id, 'accepted');
             this.messages.open(
               'Story created. Use :DstReceive in an empty Neovim buffer to get the YAML.',
               'Dismiss',
               { duration: 6000 },
             );
           } catch (error) {
+            this.mark(id, 'stale');
             this.messages.open(String(error), 'Dismiss');
           }
         },
@@ -194,6 +290,8 @@ export class EditorRpc {
       );
       this.draftId = id;
       return {
+        document: 'new',
+        withdrawalKey: this.issue(id, 'new'),
         queued: true,
         proposal: id,
         reviewIn: 'Egon',
@@ -293,6 +391,8 @@ export class EditorRpc {
         text === review.text &&
         !this.changes.file() &&
         review.snapshot === JSON.stringify(this.editor.snapshot());
+      if (active?.review?.claim && !reviewed)
+        throw new RpcError(-32003, 'Review decision in progress.');
       if (params.review != null && !reviewed)
         throw new RpcError(
           -32005,
@@ -325,6 +425,7 @@ export class EditorRpc {
         incremental,
         reviewed ? review?.objects : undefined,
       );
+      this.mark(active?.proposal?.id, reviewed ? 'accepted' : 'stale');
       const id = crypto.randomUUID();
       this.preview = {
         id,
@@ -392,13 +493,15 @@ export class EditorRpc {
         };
       const id = crypto.randomUUID();
       if (active.desktop) {
-        reviewProposal(
+        this.dismissDialog = reviewProposal(
           origin.source,
           candidate.source,
           candidate.text,
           async (apply) => {
             if (active.proposal?.id !== id) return;
             active.proposal = undefined;
+            this.dismissDialog = undefined;
+            this.mark(id, apply ? 'applying' : 'rejected');
             if (!apply) return;
             try {
               if (!unchanged())
@@ -407,12 +510,14 @@ export class EditorRpc {
                 candidate.text,
                 candidate.objects,
               );
+              this.mark(id, 'accepted');
               this.messages.open(
                 'Proposal applied. Export YAML to keep your changes.',
                 'Dismiss',
                 { duration: 5000 },
               );
             } catch (error) {
+              this.mark(id, 'stale');
               this.messages.open(String(error), 'Dismiss');
             }
           },
@@ -427,12 +532,19 @@ export class EditorRpc {
       };
       return {
         document: active.id,
+        withdrawalKey: this.issue(id, active.id),
         queued: true,
         reviewIn: active.desktop ? 'Egon' : 'Neovim',
         proposal: id,
         sentences: candidate.sentences,
       };
     }
+    if (
+      active.proposal &&
+      this.receipts.get(active.proposal.id)?.outcome === 'applying' &&
+      ['story.review', 'story.rejectReview'].includes(method)
+    )
+      throw new RpcError(-32003, 'Review decision in progress.');
     if (method === 'story.review') {
       if (active.desktop)
         throw new RpcError(-32004, 'Review this import in Egon.');
@@ -443,6 +555,7 @@ export class EditorRpc {
       const snapshot = JSON.stringify(current);
       const proposal = active.proposal;
       if (proposal && proposal.snapshot !== snapshot) {
+        this.mark(proposal.id, 'stale');
         active.proposal = undefined;
         active.review = undefined;
         throw new RpcError(
@@ -505,6 +618,7 @@ export class EditorRpc {
         params.review !== active.review.id
       )
         throw new RpcError(-32004, 'Review is no longer current.');
+      this.mark(active.proposal?.id, 'rejected');
       active.review = undefined;
       active.proposal = undefined;
       return { document: active.id, rejected: true };
@@ -517,6 +631,19 @@ export class EditorRpc {
         review.snapshot !== JSON.stringify(this.editor.snapshot())
       )
         throw new RpcError(-32005, 'Diagram changed. Run :DstReview again.');
+      if (active.proposal) {
+        if (
+          typeof params.claim !== 'string' ||
+          !params.claim ||
+          (review.claim && params.claim !== review.claim)
+        )
+          throw new RpcError(
+            -32003,
+            'Review decision unavailable. Update Neovim or retry the current review.',
+          );
+        review.claim = params.claim;
+        this.mark(active.proposal.id, 'applying');
+      }
       return { document: active.id, review: review.id };
     }
     if (method === 'story.inspect') {

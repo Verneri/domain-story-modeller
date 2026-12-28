@@ -152,9 +152,15 @@ local function sync(s)
     s.problem = nil
     local id = type(result.proposal) == 'string' and result.proposal or nil
     if s.proposal and not id and not s.review then s.notice = 'Proposal no longer pending' end
+    local withdrawn = type(result.withdrawn)=='string' and result.withdrawn
+    if withdrawn and s.withdrawn ~= withdrawn then
+      s.withdrawn = withdrawn
+      if s.review and s.review.proposal == withdrawn then review.close(s) end
+      s.notice = 'Proposal withdrawn · :DstStatus'
+    end
     s.proposal = id
     if id and s.notified ~= id then
-      s.notified, s.notice = id, nil
+      s.notified = id
       vim.notify('MCP proposal ready. Run :DstReview to inspect it.')
     end
     status.update(s)
@@ -379,14 +385,7 @@ function M.review()
   local s = active
   review.start(s, M.request, function(id, reload)
     if active == s then
-      if reload == false then
-        -- The source was updated locally but no diagram refresh can retire
-        -- the review. Dismiss its exact ID without replacing the drawing.
-        M.request('story.rejectReview', {document=vim.b[s.buf].dst_story.document, review=id}, function(_, err)
-          if err then notify({message='Source applied. Could not clear the old review. ' .. err.message}) end
-        end)
-        return M.stop()
-      end
+      if reload == false then return M.stop() end
       cancel_timer(s)
       refresh(s, id)
     end
