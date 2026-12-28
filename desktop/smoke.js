@@ -81,6 +81,11 @@ function smoke(fixture) {
             call("story.withdraw", { document, proposal, withdrawalKey });
           const draft = await offer();
           check(
+            document.querySelector("#dsm-review svg polyline") &&
+              document.querySelector("#dsm-review [value=current]").hidden,
+            "new story preview",
+          );
+          check(
             (await withdraw(draft)).withdrawn &&
               !document.querySelector("#dsm-review") &&
               JSON.stringify(editor.snapshot()) === recovered,
@@ -180,6 +185,26 @@ sentences:
               .querySelector("#dsm-review section")
               .textContent.includes("tilaa"),
             "diff",
+          );
+          const diagram = () =>
+            document.querySelector("#dsm-review .viewport svg");
+          check(
+            diagram().textContent.includes("tilaa") &&
+              diagram().querySelectorAll("polyline").length === 2,
+            "proposed diagram",
+          );
+          document.querySelector("#dsm-review [value=current]").click();
+          check(
+            !diagram().textContent.includes("tilaa") &&
+              diagram().querySelectorAll("polyline").length === 1,
+            "current diagram",
+          );
+          document.querySelector("#dsm-review [value=proposed]").click();
+          document.querySelector("#dsm-review [value=zoom]").click();
+          check(
+            diagram().style.width.endsWith("px") &&
+              JSON.stringify(editor.snapshot()) === originalImport,
+            "zoom changed story",
           );
           check(!(await call("story.propose", params)), "pending proposal");
           document.querySelector("#dsm-review [value=reject]").click();

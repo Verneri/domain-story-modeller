@@ -266,6 +266,7 @@ export class EditorRpc {
         {},
         candidate.source,
         text,
+        { proposed: candidate },
         async (apply) => {
           if (this.draftId !== id) return;
           this.draftId = undefined;
@@ -278,7 +279,7 @@ export class EditorRpc {
             await this.documents.startStory(text);
             this.mark(id, 'accepted');
             this.messages.open(
-              'Story created. Use :DstReceive in an empty Neovim buffer to get the YAML.',
+              'Story created. Export YAML to keep it or use :DstReceive in Neovim.',
               'Dismiss',
               { duration: 6000 },
             );
@@ -498,6 +499,11 @@ export class EditorRpc {
           origin.source,
           candidate.source,
           candidate.text,
+          {
+            proposed: candidate.preview,
+            current: { objects: current.domainStory.businessObjects, identity },
+            moved: candidate.moved,
+          },
           async (apply) => {
             if (active.proposal?.id !== id) return;
             active.proposal = undefined;

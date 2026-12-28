@@ -117,7 +117,11 @@ A withdrawal dismisses the matching desktop dialog or Neovim review, including a
 
 ## Review in Egon
 
-For desktop imports a dialog shows changed fields with one-based list positions and the full proposed YAML. Reject or Escape discards the proposal. Apply changes replaces the in-memory diagram, resets undo history, and issues a fresh handle. Use Export ESDM YAML to write a copy. The original source file stays untouched. Save the diagram and layout separately. If a manual semantic edit blocks proposals, export and reimport the edited YAML before requesting another one.
+You can work entirely in ChatGPT and Egon. With the proposal tunnel connected, ask ChatGPT to call `dsm_propose_story` for a new story. On macOS this call can launch a closed Egon. If Egon is already open with RPC off, choose **File → Start Local JSON-RPC**. For an existing story, import its ESDM YAML in Egon first.
+
+The review dialog opens on **Proposed**. Green indicates new or changed elements. On an existing diagram, select **Current** to see removed or changed elements in red. Both views use the same scale and bounds. Select **Actual size** and scroll to inspect a large story. A moved arrow shows its one-based source row separately from its sequence number. The preview uses simplified actor and work object icons. Long labels can be truncated and overlapping arrows can be hard to distinguish. Check the field changes and full proposed YAML below the diagram before deciding.
+
+The field comparison uses one-based list positions. Reject or Escape discards the proposal. Apply changes replaces the in-memory diagram, resets undo history, and issues a fresh handle. Use Export ESDM YAML to write a copy. The original source file stays untouched. Save the diagram and layout separately. If a manual semantic edit blocks proposals, export and reimport the edited YAML before requesting another one.
 
 ## Access from ChatGPT
 

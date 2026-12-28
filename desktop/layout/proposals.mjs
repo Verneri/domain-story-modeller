@@ -301,6 +301,8 @@ export async function propose(origin, identity, current, pins, changes) {
     text,
     objects,
     order,
+    preview: { contents: preview.contents, identity: preview.identity },
+    moved: [...moved].map((i) => identity.sentences[i].uuid),
     source: expected,
     sentences: preview.sentences.length,
   };

@@ -1,7 +1,7 @@
 import type { Invoke } from '../documents';
 
 export interface IdentityIndex {
-  elements: { id: string; uuid: string }[];
+  elements: { sentence?: number; id: string; uuid: string }[];
   sentences: { uuid: string }[];
 }
 export class EditorLayout {
@@ -62,6 +62,14 @@ export function proposeChanges(
   current: unknown,
   pins: Set<string>,
   changes: unknown,
-): Promise<ReviewedEdit & { text: string; source: unknown; sentences: number }>;
+): Promise<
+  ReviewedEdit & {
+    preview: { contents: string; identity: IdentityIndex };
+    moved: string[];
+    text: string;
+    source: unknown;
+    sentences: number;
+  }
+>;
 
 export function draftStory(params: Record<string, unknown>): Promise<string>;
